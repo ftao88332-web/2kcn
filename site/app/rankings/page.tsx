@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import cards from "@/data/cards_index.json";
 import type { IndexCard } from "@/lib/core";
@@ -8,25 +8,59 @@ import { withBase } from "@/lib/core";
 import CardPicker from "@/components/card-picker";
 import { TIER_COLOR } from "@/lib/i18n";
 import {
-  POSITIONS, POS_CN, type Pos, type RankItem, type RankingsDoc,
-  readDoc, writeDoc, newScheme, emptyPositions, emptySlots, schemeToText,
+  POSITIONS, POS_CN, type Pos, type RankItem, type RankingsDoc, type Scheme,
+  readDoc, writeDoc, newScheme, emptyPositions, emptySlots, emptyLocked,
 } from "@/lib/rankings";
 
 const ALL = cards as unknown as IndexCard[];
 const BY_ID = new Map<number, IndexCard>(ALL.map((c) => [c.id, c]));
 
+/** 分享链接载荷：只放榜单结构，不放任何本地/身份信息 */
+function encodeScheme(s: Scheme): string {
+  const payload = {
+    n: s.name, d: s.description, p: s.positions, sl: s.slots, l: s.locked,
+  };
+  return encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(payload)))));
+}
+
+function decodeScheme(raw: string): Scheme | null {
+  try {
+    const p = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(raw)))));
+    if (!p || !p.p) return null;
+    return {
+      ...newScheme(String(p.n || "分享的排名"), String(p.d || "")),
+      positions: { ...emptyPositions(), ...p.p },
+      slots: { ...emptySlots(), ...(p.sl ?? {}) },
+      locked: { ...emptyLocked(), ...(p.l ?? {}) },
+    };
+  } catch {
+    return null;
+  }
+}
+
 export default function RankingsPage() {
   const [doc, setDoc] = useState<RankingsDoc | null>(null);
   const [pos, setPos] = useState<Pos>("PG");
   const [picker, setPicker] = useState(false);
-  const [schemeDialog, setSchemeDialog] = useState<{ mode: "new" | "rename" | "copy"; value: string } | null>(null);
+  const [schemeDialog, setSchemeDialog] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [undoStack, setUndoStack] = useState<{ pos: Pos; items: RankItem[] }[]>([]);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
 
   // localStorage 只能在挂载后读，避免静态导出的 hydration 差异
-  useEffect(() => { setDoc(readDoc()); }, []);
+  useEffect(() => {
+    let d = readDoc();
+    const m = window.location.hash.match(/#rk=([^&]+)/);
+    if (m) {
+      const shared = decodeScheme(m[1]);
+      if (shared) {
+        d = { ...d, active_id: shared.id, schemes: [...d.schemes, shared] };
+        writeDoc(d);
+      }
+    }
+    setDoc(d);
+  }, []);
 
   const scheme = useMemo(
     () => doc?.schemes.find((s) => s.id === doc.active_id) ?? doc?.schemes[0] ?? null,
@@ -37,7 +71,7 @@ export default function RankingsPage() {
 
   const commit = (next: RankingsDoc) => { setDoc(next); writeDoc(next); };
 
-  const patchScheme = (mut: (s: NonNullable<typeof scheme>) => NonNullable<typeof scheme>) => {
+  const patchScheme = (mut: (s: Scheme) => Scheme) => {
     if (!doc || !scheme) return;
     const updated = mut({ ...scheme, updated_at: new Date().toISOString() });
     commit({ ...doc, schemes: doc.schemes.map((s) => (s.id === updated.id ? updated : s)) });
@@ -97,85 +131,157 @@ export default function RankingsPage() {
     setDragFrom(null);
   };
 
-  const createScheme = (mode: "new" | "rename" | "copy", value: string) => {
-    if (!doc || !scheme) return;
-    const name = value.trim() || "未命名方案";
-    if (mode === "rename") {
-      patchScheme((s) => ({ ...s, name }));
-    } else {
-      const base = mode === "copy" ? { ...scheme, name: `${scheme.name} 副本` } : null;
-      const fresh = base
-        ? { ...base, id: `rk_${Math.random().toString(36).slice(2, 9)}`, created_at: new Date().toISOString(), updated_at: new Date().toISOString() }
-        : newScheme(name);
-      if (base) fresh.name = name;
-      commit({ ...doc, active_id: fresh.id, schemes: [...doc.schemes, fresh] });
-      setPos("PG");
-    }
+  const createScheme = (value: string) => {
+    if (!doc) return;
+    const fresh = newScheme(value.trim() || "未命名方案");
+    commit({ ...doc, active_id: fresh.id, schemes: [...doc.schemes, fresh] });
+    setPos("PG");
     setUndoStack([]);
     setSchemeDialog(null);
   };
 
-  const deleteScheme = () => {
-    if (!doc || !scheme) return;
-    if (!window.confirm(`删除方案「${scheme.name}」？该方案下五个位置的排名都会消失。`)) return;
-    const rest = doc.schemes.filter((s) => s.id !== scheme.id);
-    const list = rest.length ? rest : [newScheme("综合实力排名", "所有模式下的综合表现")];
-    commit({ ...doc, active_id: list[0].id, schemes: list });
-    setUndoStack([]);
-  };
-
-  const exportJson = () => {
+  /** 分享链接：把榜单编码进 hash，打开即还原成一个新方案 */
+  const shareLink = async () => {
     if (!scheme) return;
-    const blob = new Blob([JSON.stringify(scheme, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `${scheme.name}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
-
-  const importJson = (file: File) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const raw = JSON.parse(String(reader.result));
-        const s = raw.scheme ?? raw;
-        if (!s || !s.positions) throw new Error("bad");
-        const imported = {
-          id: `rk_${Math.random().toString(36).slice(2, 9)}`,
-          name: String(s.name ?? "导入的排名"),
-          description: String(s.description ?? ""),
-          positions: { ...emptyPositions(), ...s.positions },
-          slots: emptySlots(),
-          locked: { PG: false, SG: false, SF: false, PF: false, C: false },
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        };
-        if (!doc) return;
-        commit({ ...doc, active_id: imported.id, schemes: [...doc.schemes, imported] });
-        setUndoStack([]);
-      } catch {
-        window.alert("这个文件不是 2K Card Lab 导出的排名文件。");
-      }
-    };
-    reader.readAsText(file);
-  };
-
-  const copyShare = async () => {
-    if (!scheme) return;
-    const text = schemeToText(
-      scheme,
-      (id) => BY_ID.get(id)?.name ?? `#${id}`,
-      (id) => `${BY_ID.get(id)?.overall ?? "-"} OVR`,
-    );
+    const url = `${window.location.origin}${window.location.pathname}#rk=${encodeScheme(scheme)}`;
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(url);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      window.prompt("复制下面的排名文本：", text);
+      window.prompt("复制分享链接", url);
     }
   };
+
+  /** 导出图片：整份方案（按位置分块）一张 PNG */
+  async function exportPng() {
+    if (!scheme || busy) return;
+    setBusy(true);
+    try {
+      const blocks = POSITIONS
+        .map((p) => ({ p, items: scheme.positions[p] }))
+        .filter((b) => b.items.length > 0);
+      const total = blocks.reduce((n, b) => n + b.items.length, 0);
+      const flat = blocks.flatMap((b) => b.items.map((it) => ({ it, p: b.p, c: BY_ID.get(it.card_id) })));
+      const imgs = await Promise.all(flat.map((r) =>
+        r.c?.image ? loadImage(withBase(r.c.image)) : Promise.resolve(null)));
+
+      const W = 960, HEAD = 200, BLOCK = 44, ROW = 132, FOOT = 74;
+      const bodyH = blocks.length ? blocks.reduce((n, b) => n + BLOCK + b.items.length * ROW, 0) : ROW;
+      const H = HEAD + bodyH + FOOT;
+      const scale = 2;
+      const cv = document.createElement("canvas");
+      cv.width = W * scale;
+      cv.height = H * scale;
+      const ctx = cv.getContext("2d");
+      if (!ctx) return;
+      ctx.scale(scale, scale);
+
+      ctx.fillStyle = "#0F1118";
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "#4F8CFF";
+      ctx.fillRect(0, 0, W, 6);
+
+      ctx.fillStyle = "#E8EBF2";
+      ctx.font = "800 34px system-ui, 'Microsoft YaHei', sans-serif";
+      ctx.fillText("我的球员排名", 48, 72);
+      ctx.fillStyle = "#4F8CFF";
+      ctx.font = "700 20px system-ui, 'Microsoft YaHei', sans-serif";
+      ctx.fillText(scheme.name, 48, 110);
+      ctx.fillStyle = "#98A2B3";
+      ctx.font = "500 15px system-ui, 'Microsoft YaHei', sans-serif";
+      ctx.fillText(
+        `共 ${total} 名球员  ·  更新 ${scheme.updated_at.slice(0, 16).replace("T", " ")}`,
+        48, 144
+      );
+
+      if (!blocks.length) {
+        ctx.fillStyle = "#4A5065";
+        ctx.font = "600 18px system-ui, 'Microsoft YaHei', sans-serif";
+        ctx.fillText("这个方案还没有排名", 48, HEAD + 60);
+      }
+
+      let y = HEAD;
+      let idx = 0;
+      for (const b of blocks) {
+        ctx.fillStyle = "#4F8CFF";
+        ctx.font = "800 17px system-ui, 'Microsoft YaHei', sans-serif";
+        ctx.fillText(`${b.p} · ${POS_CN[b.p]}`, 48, y + 24);
+        y += BLOCK;
+
+        for (let i = 0; i < b.items.length; i += 1) {
+          const r = flat[idx];
+          idx += 1;
+
+          ctx.strokeStyle = "rgba(58,64,84,0.9)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(48, y + ROW - 14);
+          ctx.lineTo(W - 48, y + ROW - 14);
+          ctx.stroke();
+
+          ctx.fillStyle = "#4F8CFF";
+          ctx.font = "800 26px ui-monospace, monospace";
+          ctx.textAlign = "left";
+          ctx.fillText(String(i + 1), 48, y + 72);
+
+          const IX = 96, IY = y + 6, IW = 84, IH = 112;
+          ctx.fillStyle = "#1A1D29";
+          roundRect(ctx, IX, IY, IW, IH, 8);
+          ctx.fill();
+          const img = imgs[idx - 1];
+          if (img) {
+            ctx.save();
+            roundRect(ctx, IX, IY, IW, IH, 8);
+            ctx.clip();
+            ctx.drawImage(img, IX, IY, IW, IH);
+            ctx.restore();
+          }
+
+          ctx.fillStyle = "#E8EBF2";
+          ctx.font = "700 19px system-ui, 'Microsoft YaHei', sans-serif";
+          ctx.textAlign = "left";
+          ctx.fillText(clip(ctx, r.c?.name ?? `#${r.it.card_id}`, 420), IX + IW + 20, y + 44);
+          ctx.fillStyle = "#4F8CFF";
+          ctx.font = "800 24px ui-monospace, monospace";
+          ctx.textAlign = "right";
+          ctx.fillText(String(r.c?.overall ?? "-"), W - 48, y + 44);
+
+          ctx.textAlign = "left";
+          ctx.fillStyle = "#7A8497";
+          ctx.font = "500 13px system-ui, 'Microsoft YaHei', sans-serif";
+          const meta = [
+            [r.c?.position, r.c?.sec].filter(Boolean).join("/"),
+            r.c?.theme ?? r.c?.collection ?? "",
+          ].filter(Boolean).join(" · ");
+          ctx.fillText(clip(ctx, meta, 420), IX + IW + 20, y + 70);
+
+          if (r.it.note.trim()) {
+            ctx.fillStyle = "#C9D1E0";
+            ctx.font = "500 14px system-ui, 'Microsoft YaHei', sans-serif";
+            ctx.fillText(clip(ctx, r.it.note.trim(), 420), IX + IW + 20, y + 96);
+          }
+
+          y += ROW;
+        }
+      }
+
+      ctx.fillStyle = "#4A5065";
+      ctx.font = "500 13px system-ui, sans-serif";
+      ctx.fillText("2K Card Lab  ·  2kcardlab.top", 48, H - 24);
+
+      cv.toBlob((blob) => {
+        if (!blob) return;
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `2k27-rankings-${scheme.name}.png`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   if (!doc || !scheme) {
     return <div className="py-20 text-center text-sm text-slate-500">正在读取本地排名…</div>;
@@ -204,23 +310,19 @@ export default function RankingsPage() {
               </button>
             );
           })}
-          <button onClick={() => setSchemeDialog({ mode: "new", value: "" })}
+          <button onClick={() => setSchemeDialog("")}
             className="rounded-lg border border-court-600 px-3 py-1.5 text-xs text-slate-400 hover:border-accent/50 hover:text-white">+ 新建方案</button>
         </div>
         {scheme.description && <p className="mt-2 text-[11px] text-slate-500">{scheme.description} · 更新于 {scheme.updated_at.slice(0, 16).replace("T", " ")}</p>}
         <div className="mt-3 flex flex-wrap gap-2 border-t border-court-600 pt-3">
-          <button onClick={() => setSchemeDialog({ mode: "rename", value: scheme.name })}
-            className="rounded-lg border border-court-600 px-2.5 py-1 text-[11px] text-slate-400 hover:text-white">重命名</button>
-          <button onClick={() => setSchemeDialog({ mode: "copy", value: `${scheme.name} 副本` })}
-            className="rounded-lg border border-court-600 px-2.5 py-1 text-[11px] text-slate-400 hover:text-white">复制方案</button>
-          <button onClick={copyShare} className="rounded-lg border border-court-600 px-2.5 py-1 text-[11px] text-slate-400 hover:text-white">
-            {copied ? "已复制 ✓" : "复制分享文本"}
+          <button onClick={exportPng} disabled={busy}
+            className="rounded-lg bg-accent px-3 py-1.5 text-[11px] font-bold text-[#08121c] transition hover:brightness-110 disabled:opacity-50">
+            {busy ? "生成中…" : "导出图片"}
           </button>
-          <button onClick={exportJson} className="rounded-lg border border-court-600 px-2.5 py-1 text-[11px] text-slate-400 hover:text-white">导出 JSON</button>
-          <button onClick={() => fileRef.current?.click()} className="rounded-lg border border-court-600 px-2.5 py-1 text-[11px] text-slate-400 hover:text-white">导入 JSON</button>
-          <input ref={fileRef} type="file" accept=".json,application/json" className="hidden"
-            onChange={(e) => { const f = e.target.files?.[0]; if (f) importJson(f); e.target.value = ""; }} />
-          <button onClick={deleteScheme} className="rounded-lg border border-court-600 px-2.5 py-1 text-[11px] text-rose-400/80 hover:text-rose-300">删除方案</button>
+          <button onClick={shareLink}
+            className="rounded-lg border border-accent/50 px-3 py-1.5 text-[11px] font-bold text-accent hover:bg-accent/10">
+            {copied ? "链接已复制 ✓" : "分享链接"}
+          </button>
         </div>
       </section>
 
@@ -327,19 +429,17 @@ export default function RankingsPage() {
 
       <CardPicker open={picker} cards={ALL} excludes={names} onPick={addCard} onClose={() => setPicker(false)} />
 
-      {schemeDialog && (
+      {schemeDialog !== null && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setSchemeDialog(null)}>
           <div className="w-full max-w-sm rounded-2xl border border-court-600 bg-court-800 p-4" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-sm font-bold text-ink">
-              {schemeDialog.mode === "new" ? "新建排名方案" : schemeDialog.mode === "rename" ? "重命名方案" : "复制方案"}
-            </h3>
-            <input autoFocus value={schemeDialog.value} onChange={(e) => setSchemeDialog({ ...schemeDialog, value: e.target.value })}
-              onKeyDown={(e) => { if (e.key === "Enter") createScheme(schemeDialog.mode, schemeDialog.value); }}
+            <h3 className="text-sm font-bold text-ink">新建排名方案</h3>
+            <input autoFocus value={schemeDialog} onChange={(e) => setSchemeDialog(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") createScheme(schemeDialog); }}
               placeholder="如 竞技场实战排名 / 性价比排名"
               className="mt-3 h-9 w-full rounded-lg border border-court-600 bg-court-900 px-2 text-xs text-ink outline-none focus:border-accent" />
             <div className="mt-3 flex justify-end gap-2">
               <button onClick={() => setSchemeDialog(null)} className="rounded-lg border border-court-600 px-3 py-1.5 text-xs text-slate-400">取消</button>
-              <button onClick={() => createScheme(schemeDialog.mode, schemeDialog.value)}
+              <button onClick={() => createScheme(schemeDialog)}
                 className="rounded-lg bg-accent px-3 py-1.5 text-xs font-bold text-[#08121c]">确定</button>
             </div>
           </div>
@@ -347,4 +447,28 @@ export default function RankingsPage() {
       )}
     </div>
   );
+}
+
+/** Canvas 文本超宽截断 */
+function clip(ctx: CanvasRenderingContext2D, text: string, max: number): string {
+  if (ctx.measureText(text).width <= max) return text;
+  let s = text;
+  while (s.length > 1 && ctx.measureText(s + "…").width > max) s = s.slice(0, -1);
+  return s + "…";
+}
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  if (typeof ctx.roundRect === "function") ctx.roundRect(x, y, w, h, r);
+  else ctx.rect(x, y, w, h);
+  ctx.closePath();
+}
+
+function loadImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
 }
