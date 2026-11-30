@@ -153,7 +153,7 @@ function PlayerDetailInner({ card, badges, hz }: { card: IndexCard; badges: Reco
               <Meta label="卡种" value={card.version?.toUpperCase()} />
               <Meta label="卡包 / 系列" value={card.theme || card.collection || "-"} />
               <Meta label="主位置 / 副位置" value={`${card.position ?? "-"}${card.sec ? ` / ${card.sec}` : ""}`} />
-              <Meta label="上线日期" value={card.released_at ?? "-"} />
+              <Meta label="出卡日期" value={card.release_date ?? "未知"} />
               <Meta label="徽章总数" value={`${Object.values(badges).filter((v) => v > 0).length} 个`} />
             </div>
             {card.plays && card.plays.length > 0 && (

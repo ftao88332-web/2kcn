@@ -6,7 +6,7 @@ import { rarity } from "@/lib/i18n";
 import LivePrice from "@/components/live-price";
 import { useFavorites } from "@/lib/use-favorites";
 
-export default function CardTile({ card }: { card: IndexCard }) {
+export default function CardTile({ card, isNew }: { card: IndexCard; isNew?: boolean }) {
   const rar = rarity(card.overall);
   const { has, toggle } = useFavorites();
   const fav = has(card.id);
@@ -37,6 +37,14 @@ export default function CardTile({ card }: { card: IndexCard }) {
             {fav ? "★" : "☆"}
           </button>
           <LivePrice id={card.id} fallback={card.mt} />
+          {isNew && (
+            <span
+              title={card.release_date ? `出卡日期 ${card.release_date}` : "新卡"}
+              className="absolute bottom-2 left-2 rounded bg-accent px-1.5 py-0.5 text-[10px] font-bold leading-none text-[#08121c] shadow"
+            >
+              新卡
+            </span>
+          )}
         </div>
       </Link>
       <div className="p-3">

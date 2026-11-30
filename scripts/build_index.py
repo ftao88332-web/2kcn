@@ -15,7 +15,24 @@ DATA = os.path.join(ROOT, "site", "data")
 LEAN_FIELDS = ("id", "name", "version", "overall", "off_overall", "def_overall",
                "position", "sec", "team", "theme", "collection", "tier", "height_cm",
                "weight_kg", "weight_lb", "wingspan_cm", "image", "mt", "badge_count",
-               "hof_count", "released_at", "has_evo", "has_duo", "stats")
+               "hof_count", "released_at", "release_date", "has_evo", "has_duo", "stats")
+# 2kdb date added（真实出卡日期）缓存，由 scripts/fetch_release_dates.py 生成
+RELEASE_PATH = os.path.join(ROOT, "scraper", "out", "release_dates.json")
+
+
+def load_release_map() -> dict[str, str]:
+    """id → 真实出卡日期（YYYY-MM-DD）。文件缺失时返回空表，构建不会失败。"""
+    try:
+        with open(RELEASE_PATH, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {str(k): v for k, v in data.items() if isinstance(v, str) and len(v) >= 10}
+
+
+RELEASE_MAP: dict[str, str] = load_release_map()
 # 比较器/表格共用属性（避免前端再读整份详情数据）
 CMP_ATTRS = (
     "shot_3pt", "shot_mid", "shot_close", "free_throw", "shot_iq",
@@ -27,13 +44,27 @@ CMP_ATTRS = (
 )
 
 
-def release_date(row: dict) -> str | None:
-    """卡片上线日期：优先取 2kdb 的 date added（$D2026-08-29T...），否则用抓取时间。"""
+def indexed_at(row: dict) -> str | None:
+    """站点数据入库日期（原 released_at 语义）：2kdb date 缺失时回退抓取时间。
+
+    注意：这只是入库时间，不能当成游戏内出卡日期展示。
+    """
     raw = ((row.get("attrs") or {}).get("date") or "")
     if isinstance(raw, str) and len(raw) >= 11:
         return raw.lstrip("$D")[:10]
     parsed = row.get("parsed_at")
     return parsed[:10] if isinstance(parsed, str) else None
+
+
+def release_date(row: dict) -> str | None:
+    """卡片真实出卡日期（2kdb date added），取不到返回 None（绝不用抓取时间冒充）。"""
+    rid = str(row.get("id"))
+    if rid in RELEASE_MAP:
+        return RELEASE_MAP[rid]
+    raw = ((row.get("attrs") or {}).get("date") or "")
+    if isinstance(raw, str) and len(raw) >= 11:
+        return raw.lstrip("$D")[:10]
+    return None
 
 
 def index_row(row: dict, pool: dict | None = None) -> dict:
@@ -100,7 +131,8 @@ def index_row(row: dict, pool: dict | None = None) -> dict:
         "weight_lb": row.get("weight_lb"),
         "weight_kg": row.get("weight_kg"),
         "wingspan_cm": row.get("wingspan_cm"),
-        "released_at": release_date(row),
+        "released_at": indexed_at(row),
+        "release_date": release_date(row),
         "image": row.get("image_url"),
         "mt": market.get("mt"),
         "badge_count": len(badges),

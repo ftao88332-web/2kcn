@@ -37,14 +37,17 @@ jobs:
       - name: 实时行情（tRPC 活跃卡 + 高总评 → prices.json）
         run: python -m scraper.main market
 
+      - name: 真实出卡日期（2kdb date added → release_dates.json）
+        run: python scripts/fetch_release_dates.py
+
       - name: 生成站点数据（cards_full.json → cards.json / cards_index.json）
         run: python scripts/build_index.py
 
-      - name: 提交数据回仓库（cards_full.json / prices.json / 卡图）
+      - name: 提交数据回仓库（cards_full.json / prices.json / 卡图 / 出卡日期）
         uses: stefanzweifel/git-auto-commit-action@v5
         with:
           commit_message: "data(t): daily sync ${{ github.run_id }}"
-          file_pattern: "scraper/out/cards_full.json site/public/data/prices.json site/public/img"
+          file_pattern: "scraper/out/cards_full.json scraper/out/release_dates.json site/public/data/prices.json site/public/img"
 
   # GITHUB_TOKEN 的 push 不触发其他 workflow，所以部署作为同一 run 的下游 job
   deploy:

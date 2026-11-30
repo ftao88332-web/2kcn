@@ -11,11 +11,13 @@ import HomeFavorites from "@/components/home-favorites";
 const ALL = cards as unknown as IndexCard[];
 
 export default function Home() {
+  // 首页「最新卡片」按真实出卡日期排，缺失时用入库时间兜底
+  const rel = (c: IndexCard) => c.release_date ?? c.released_at ?? "";
   const latest = ALL.slice()
-    .sort((a, b) => (b.released_at ?? "").localeCompare(a.released_at ?? "") || (b.overall ?? 0) - (a.overall ?? 0))
+    .sort((a, b) => rel(b).localeCompare(rel(a)) || (b.overall ?? 0) - (a.overall ?? 0))
     .slice(0, 10);
   const playerCount = new Set(ALL.map((c) => c.name)).size;
-  const newest = ALL.reduce((m, c) => ((c.released_at ?? "") > m ? (c.released_at as string) : m), "");
+  const newest = ALL.reduce((m, c) => (rel(c) > m ? rel(c) : m), "");
 
   return (
     <div className="space-y-8">
@@ -30,7 +32,7 @@ export default function Home() {
           {[
             { label: "球员卡", value: ALL.length },
             { label: "球员", value: playerCount },
-            { label: "最新入库", value: newest || "-" },
+            { label: "最新出卡", value: newest || "-" },
           ].map((s) => (
             <div key={s.label} className="rounded-xl border border-court-600 bg-court-700/50 px-3 py-2.5">
               <p className="text-[11px] text-muted">{s.label}</p>

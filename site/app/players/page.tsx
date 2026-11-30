@@ -14,10 +14,17 @@ const PAGE = 60;
 
 const POS = ["PG", "SG", "SF", "PF", "C"];
 
+/** 默认排序：游戏内真实出卡日期降序（最新出卡） */
+const DEFAULT_SORT = "release_date";
+/** 最近这几天内出的卡打「新卡」标 */
+const NEW_DAYS = 7;
+
 /** 可排序维度：键 → 中文标题 */
 const SORTS: { key: string; label: string }[] = [
+  { key: "release_date", label: "最新出卡" },
   { key: "overall", label: "总评" },
   { key: "price", label: "价格" },
+  { key: "badge_count", label: "徽章数" },
   { key: "shot_3pt", label: "三分" },
   { key: "shot_mid", label: "中距离" },
   { key: "driving_layup", label: "上篮" },
@@ -27,9 +34,8 @@ const SORTS: { key: string; label: string }[] = [
   { key: "interior_defense", label: "内防" },
   { key: "offensive_rebound", label: "攻板" },
   { key: "defensive_rebound", label: "防板" },
-  { key: "badge_count", label: "徽章数" },
   { key: "height_cm", label: "身高" },
-  { key: "released_at", label: "最新上线" },
+  { key: "released_at", label: "数据入库" },
 ];
 
 type Basis = "co" | "pc" | "a";
@@ -58,7 +64,7 @@ export default function PlayersPage() {
   const { has: isFav } = useFavorites();
   const [onlyFav, setOnlyFav] = useState(false);
   const [filters, setFilters] = useState<Filters>(emptyFilters);
-  const [sortKey, setSortKey] = useState("overall");
+  const [sortKey, setSortKey] = useState(DEFAULT_SORT);
   const [sortDesc, setSortDesc] = useState(true);
   const [basis, setBasis] = useState<Basis>("a");
   const [view, setView] = useState<"grid" | "table">("grid");
@@ -114,7 +120,7 @@ export default function PlayersPage() {
     if (filters.team) sp.set("team", filters.team);
     if (filters.season) sp.set("season", filters.season);
     if (filters.theme) sp.set("theme", filters.theme);
-    if (sortKey !== "overall") sp.set("sort", sortKey);
+    if (sortKey !== DEFAULT_SORT) sp.set("sort", sortKey);
     if (!sortDesc) sp.set("desc", "0");
     if (basis !== "a") sp.set("basis", basis);
     if (view === "table") sp.set("view", "table");
@@ -145,22 +151,41 @@ export default function PlayersPage() {
       if (key === "overall") return c.overall ?? -1;
       if (key === "badge_count") return c.badge_count ?? -1;
       if (key === "height_cm") return c.height_cm ?? -1;
+      if (key === "release_date") {
+        // 真实出卡日期优先；缺失用入库时间兜底（不丢卡）
+        const d = c.release_date ?? c.released_at;
+        return d ? Date.parse(d) : -1;
+      }
       if (key === "released_at") return c.released_at ? Date.parse(c.released_at) : -1;
       return attrNum(c, key) ?? -1;
     };
     arr.sort((a, b) => {
       const va = num(a, sortKey);
       const vb = num(b, sortKey);
-      if (va === -1 && vb === -1) return (b.overall ?? 0) - (a.overall ?? 0);
+      // 平局按总评、再按卡 id 倒序，保证同批次内排列稳定、不跳动
+      const tie = (x: QueryCard, y: QueryCard) =>
+        (y.overall ?? 0) - (x.overall ?? 0) || y.id - x.id;
+      if (va === -1 && vb === -1) return tie(a, b);
       if (va === -1) return 1;
       if (vb === -1) return -1;
-      return (va - vb) * dir || (b.overall ?? 0) - (a.overall ?? 0);
+      return (va - vb) * dir || tie(a, b);
     });
     return arr;
   }, [filtered, sortKey, sortDesc, priceOf]);
 
   useEffect(() => setShown(PAGE), [filters, sortKey, sortDesc, basis, view]);
   const list = sorted.slice(0, shown);
+
+  // 「新卡」判定放在挂载后算，避免静态导出时与服务端日期不一致
+  const [today, setToday] = useState("");
+  useEffect(() => setToday(new Date().toISOString().slice(0, 10)), []);
+  const newCutoff = useMemo(() => {
+    if (!today) return "";
+    const t = new Date(`${today}T00:00:00Z`);
+    t.setUTCDate(t.getUTCDate() - NEW_DAYS);
+    return t.toISOString().slice(0, 10);
+  }, [today]);
+  const isNewCard = (c: QueryCard) => Boolean(newCutoff && c.release_date && c.release_date >= newCutoff);
   const toggle = (arr: string[], v: string) => arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v];
 
   const activeTags = [
@@ -288,7 +313,7 @@ export default function PlayersPage() {
         view === "grid" ? (
           <>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-              {list.map((c) => <CardTile key={c.id} card={c} />)}
+              {list.map((c) => <CardTile key={c.id} card={c} isNew={isNewCard(c)} />)}
             </div>
             {shown < sorted.length && (
               <div className="pt-2 text-center">
@@ -307,7 +332,7 @@ export default function PlayersPage() {
                   <th className="sticky left-0 z-10 bg-court-800 px-3 py-2">卡</th>
                   <th className="px-2 py-2">位置</th>
                   <th className="px-2 py-2">球队</th>
-                  <th className="px-2 py-2">系列</th>
+                  <th className="px-2 py-2">系列 / 出卡</th>
                   <th className="px-2 py-2 text-right">三分</th>
                   <th className="px-2 py-2 text-right">运球</th>
                   <th className="px-2 py-2 text-right">速度</th>
@@ -331,7 +356,14 @@ export default function PlayersPage() {
                       </td>
                       <td className="px-2 py-2 text-xs text-slate-300">{positionsOf(c).join("/")}</td>
                       <td className="px-2 py-2 text-xs text-slate-400">{c.team ?? "-"}</td>
-                      <td className="px-2 py-2 text-xs text-slate-400">{c.theme ?? c.collection ?? "-"}</td>
+                      <td className="px-2 py-2 text-xs text-slate-400">
+                        {c.theme ?? c.collection ?? "-"}
+                        {c.release_date && (
+                          <span className={`ml-1 text-[10px] ${isNewCard(c) ? "text-accent" : "text-slate-600"}`}>
+                            {isNewCard(c) ? "新卡 " : ""}{c.release_date.slice(5)}
+                          </span>
+                        )}
+                      </td>
                       <td className="px-2 py-2 text-right text-xs">{cell("shot_3pt")}</td>
                       <td className="px-2 py-2 text-right text-xs">{cell("ball_handle")}</td>
                       <td className="px-2 py-2 text-right text-xs">{cell("speed")}</td>

@@ -3,7 +3,7 @@ import index from "@/data/cards_index.json";
 import { IndexCard } from "@/lib/core";
 
 export type SortKey =
-  | "overall" | "price" | "badge_count" | "hof_count" | "height_cm" | "released_at"
+  | "release_date" | "overall" | "price" | "badge_count" | "hof_count" | "height_cm" | "released_at"
   | "shot_3pt" | "shot_3pt_desc" | "ball_handle" | "speed" | "perimeter_defense"
   | "interior_defense" | "offensive_rebound" | "defensive_rebound"
   | "shot_mid" | "driving_layup" | "steal" | "block" | "strength" | "vertical"
@@ -98,6 +98,11 @@ function keyNum(c: QueryCard, key: SortKey, priceOf?: (id: number) => number | n
   if (key === "badge_count") return c.badge_count ?? -1;
   if (key === "hof_count") return c.hof_count ?? -1;
   if (key === "height_cm") return c.height_cm ?? -1;
+  if (key === "release_date") {
+    // 真实出卡日期优先；缺失时用入库时间兜底，保证不缺卡、不报错
+    const d = c.release_date ?? c.released_at;
+    return d ? Date.parse(d) : -1;
+  }
   if (key === "released_at") {
     return c.released_at ? Date.parse(c.released_at) : -1;
   }

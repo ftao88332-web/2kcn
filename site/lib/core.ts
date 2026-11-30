@@ -22,6 +22,8 @@ export type IndexCard = {
   weight_lb?: number | null;
   wingspan_cm?: number | null;
   released_at?: string | null;
+  /** 游戏内真实出卡日期（2kdb date added，YYYY-MM-DD），缺失为 null */
+  release_date?: string | null;
   has_evo?: boolean | null;
   has_duo?: boolean | null;
   /** 卡库/比较器共用的关键属性（瘦字段，完整属性在 cards.json 的 attrs） */
