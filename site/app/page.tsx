@@ -2,10 +2,11 @@ import Link from "next/link";
 import cards from "@/data/cards_index.json";
 import { IndexCard } from "@/lib/core";
 import CardTile from "@/components/card-tile";
-import MarketBoard from "@/components/market-board";
 import GlobalSearch from "@/components/global-search";
 import BrandLogo from "@/components/brand-logo";
-import HomeRanks from "@/components/home-ranks";
+import MarketTicker from "@/components/market-ticker";
+import MarketHot from "@/components/market-hot";
+import HomeFavorites from "@/components/home-favorites";
 
 const ALL = cards as unknown as IndexCard[];
 
@@ -18,8 +19,8 @@ export default function Home() {
   const newest = ALL.reduce((m, c) => ((c.released_at ?? "") > m ? (c.released_at as string) : m), "");
 
   return (
-    <div className="space-y-10">
-      {/* 1-2 品牌头 + 全站搜索 + 数据统计 */}
+    <div className="space-y-8">
+      {/* 品牌头 + 搜索 + 数据统计 */}
       <section className="rounded-2xl border border-court-600 bg-court-800 p-6">
         <BrandLogo variant="full" height={64} className="mb-3" />
         <h1 className="mt-2 text-2xl font-black leading-tight text-white sm:text-3xl">
@@ -38,50 +39,35 @@ export default function Home() {
             </div>
           ))}
         </div>
-        <div className="mt-4 flex flex-wrap gap-3">
-          <Link href="/cards/" className="rounded-lg bg-accent px-4 py-2 text-sm font-bold text-[#08121c] transition hover:brightness-110">
-            浏览球员卡
-          </Link>
-          <Link href="/market/" className="rounded-lg border border-court-600 px-4 py-2 text-sm text-slate-200 hover:border-accent/60">
-            市场总览
-          </Link>
-          <Link href="/compare/" className="rounded-lg border border-court-600 px-4 py-2 text-sm text-slate-200 hover:border-accent/60">
-            球员比较
-          </Link>
-        </div>
       </section>
 
-      {/* 3 市场概览（主机 + PC 两个价格池）——手机端隐藏，避免首屏被行情挤满 */}
-      <section className="hidden sm:block">
-        <div className="mb-3 flex items-baseline justify-between">
-          <h2 className="text-lg font-bold text-white">市场概览</h2>
-          <Link href="/market/" className="text-xs text-accent hover:underline">全部 →</Link>
-        </div>
-        <MarketBoard list="co" limit={10} />
-        <div className="mt-3"><MarketBoard list="pc" limit={10} /></div>
-      </section>
+      {/* 一条市场动态（原来的市场概览两张表压成一行） */}
+      <MarketTicker />
 
-      {/* 4 最新卡片 */}
+      {/* 最新卡片：首页视觉中心，直接上卡片墙 */}
       <section>
-        <div className="mb-3">
-          <h2 className="text-lg font-bold text-white">最新卡片</h2>
+        <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 className="text-2xl font-black tracking-tight text-white">最新卡片</h2>
+          <span className="text-[11px] text-slate-500">按入库时间 · 含卡面与实时价格</span>
+          <Link href="/cards/" className="ml-auto text-xs text-accent hover:underline">进入卡库 →</Link>
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          {latest.map((c) => (
-            <Link key={c.id} href={`/card/${c.id}/`}
-              className="rounded-lg border border-court-600 bg-court-800 px-2.5 py-1.5 text-xs text-slate-300 hover:border-accent/50">
-              <b className="mr-1 text-accent">{c.overall}</b>{c.name}
-            </Link>
-          ))}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+          {latest.map((c) => <CardTile key={c.id} card={c} />)}
         </div>
       </section>
 
-      {/* 5-6 涨跌榜 + 收藏 */}
-      <HomeRanks />
+      {/* 市场热门卡片（依据真实成交榜，数据不足不显示） */}
+      <MarketHot />
 
-      {/* 7 高总评卡片 */}
+      <HomeFavorites />
+
+      {/* 高总评卡片 */}
       <section>
-        <h2 className="mb-3 text-lg font-bold text-white">高总评卡片</h2>
+        <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 className="text-lg font-bold text-white">高总评卡片</h2>
+          <span className="text-[11px] text-slate-500">综合总评最高的 12 张</span>
+          <Link href="/players/" className="ml-auto text-xs text-accent hover:underline">按总评筛选 →</Link>
+        </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {topOvr.map((c) => <CardTile key={c.id} card={c} />)}
         </div>
