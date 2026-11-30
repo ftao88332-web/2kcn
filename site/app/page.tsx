@@ -14,7 +14,6 @@ export default function Home() {
   const latest = ALL.slice()
     .sort((a, b) => (b.released_at ?? "").localeCompare(a.released_at ?? "") || (b.overall ?? 0) - (a.overall ?? 0))
     .slice(0, 10);
-  const topOvr = ALL.slice(0, 12);
   const playerCount = new Set(ALL.map((c) => c.name)).size;
   const newest = ALL.reduce((m, c) => ((c.released_at ?? "") > m ? (c.released_at as string) : m), "");
 
@@ -60,18 +59,6 @@ export default function Home() {
       <MarketHot />
 
       <HomeFavorites />
-
-      {/* 高总评卡片 */}
-      <section>
-        <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 className="text-lg font-bold text-white">高总评卡片</h2>
-          <span className="text-[11px] text-slate-500">综合总评最高的 12 张</span>
-          <Link href="/players/" className="ml-auto text-xs text-accent hover:underline">按总评筛选 →</Link>
-        </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-          {topOvr.map((c) => <CardTile key={c.id} card={c} />)}
-        </div>
-      </section>
     </div>
   );
 }
