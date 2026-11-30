@@ -54,6 +54,8 @@ export default function LineupPage() {
   const [basis, setBasis] = useState<Basis>("co");
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [hint, setHint] = useState<string | null>(null);
 
   // 载入：URL hash 优先，其次 localStorage
   useEffect(() => {
@@ -129,6 +131,35 @@ export default function LineupPage() {
 
   function remove(i: number) {
     setIds((prev) => prev.map((v, j) => (j === i ? null : v)));
+  }
+
+  /** 拖拽换位：两端都要能满足新槽位，否则拒绝并提示 */
+  function move(from: number, to: number) {
+    if (from === to) return;
+    const card = roster[from];
+    if (!card) return;
+    const toPos = SLOTS[to].pos;
+    const fromPos = SLOTS[from].pos;
+    const flash = (msg: string) => {
+      setHint(msg);
+      window.setTimeout(() => setHint(null), 2600);
+    };
+    if (!positionsOf(card).includes(toPos)) {
+      flash(`${card.name}（${positionsOf(card).join("/")}）不能打 ${toPos}`);
+      return;
+    }
+    const other = roster[to];
+    if (other && !positionsOf(other).includes(fromPos)) {
+      flash(`${other.name} 无法打 ${fromPos}，换位后不合法`);
+      return;
+    }
+    setIds((prev) => {
+      const next = prev.slice();
+      const t = next[to];
+      next[to] = next[from];
+      next[from] = t;
+      return next;
+    });
   }
 
   async function share() {
@@ -271,6 +302,11 @@ export default function LineupPage() {
             ⚠ {warnings.join("；")}
           </span>
         )}
+        {hint && (
+          <span className="w-full rounded-lg border border-court-600 bg-court-700/60 px-3 py-1.5 text-xs text-amber-200">
+            {hint}
+          </span>
+        )}
         <div className="flex overflow-hidden rounded-lg border border-court-600 text-xs">
           {(["co", "pc"] as Basis[]).map((b) => (
             <button key={b} onClick={() => setBasis(b)}
@@ -302,7 +338,11 @@ export default function LineupPage() {
               <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5">
                 {Array.from({ length: 5 }, (_, n) => u * 5 + n).map((i) => (
                   <Slot key={i} i={i} card={roster[i]} active={slot === i} basis={basis}
-                    doc={doc} onPick={() => { setSlot(i); setQ(""); }} onRemove={() => remove(i)} />
+                    doc={doc} onPick={() => { setSlot(i); setQ(""); }} onRemove={() => remove(i)}
+                    dragging={dragFrom === i}
+                    onDragStart={() => setDragFrom(i)}
+                    onDragEnd={() => setDragFrom(null)}
+                    onDropCard={(from) => move(from, i)} />
                 ))}
               </div>
             </Section>
@@ -362,14 +402,39 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Slot({ i, card, active, basis, doc, onPick, onRemove }: {
+function Slot({ i, card, active, basis, doc, onPick, onRemove, dragging, onDragStart, onDragEnd, onDropCard }: {
   i: number; card: IndexCard | null; active: boolean; basis: Basis;
   doc: ReturnType<typeof usePrices>["doc"];
   onPick: () => void; onRemove: () => void;
+  dragging: boolean;
+  onDragStart: () => void; onDragEnd: () => void;
+  onDropCard: (from: number) => void;
 }) {
   const price = card ? priceOf(card.id, doc, basis) : null;
+  const [over, setOver] = useState(false);
   return (
-    <div className={`group relative overflow-hidden rounded-lg border bg-court-900/60 transition ${active ? "border-accent" : "border-court-600"}`}>
+    <div
+      draggable={!!card}
+      onDragStart={(e) => {
+        e.dataTransfer.setData("text/plain", String(i));
+        e.dataTransfer.effectAllowed = "move";
+        onDragStart();
+      }}
+      onDragEnd={onDragEnd}
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        const from = Number(e.dataTransfer.getData("text/plain"));
+        if (Number.isInteger(from)) onDropCard(from);
+      }}
+      className={`group relative overflow-hidden rounded-lg border bg-court-900/60 transition ${active ? "border-accent" : over ? "border-accent/70 bg-accent/10" : "border-court-600"} ${dragging ? "opacity-40" : ""} ${card ? "cursor-grab active:cursor-grabbing" : ""}`}
+    >
       <button onClick={onPick} className="block w-full text-left">
         <span className="relative block aspect-[3/4] w-full overflow-hidden bg-court-800">
           {card?.image ? (
