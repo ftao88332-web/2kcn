@@ -1,0 +1,54 @@
+name: prices-full
+
+# 全库快照：每小时一次，补齐 1400+ 张卡的价格（含每卡最近成交与徽章数）。
+# 1 分钟级的活跃卡由 prices-fast 负责。
+on:
+  schedule:
+    - cron: "9 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: prices-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SCRAPE_DELAY: "0.5"
+      GITHUB_TOKEN: ${{ github.token }}
+      PRICES_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ftao88332-web/2kcn
+          path: src
+          sparse-checkout: |
+            scraper
+            scripts
+            site/public/data
+            site/data/cards_index.json
+          sparse-checkout-cone-mode: false
+          filter: blob:none
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: src/scraper/requirements.txt
+
+      - name: 安装依赖
+        run: pip install -r scraper/requirements.txt
+        working-directory: src
+
+      - name: 全库补价
+        run: python -m scraper.main market --loop 1 --track 40 --base remote
+        working-directory: src
+
+      - name: 发布行情文件
+        run: python scripts/publish_prices.py
+        working-directory: src

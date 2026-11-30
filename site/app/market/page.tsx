@@ -2,11 +2,12 @@
 
 import { useMemo, useState } from "react";
 import cards from "@/data/cards_index.json";
-import { IndexCard, priceOfId, fmtMt, fmtNum } from "@/lib/core";
-import { usePrices } from "@/lib/use-prices";
+import { IndexCard, HistEntry, priceOfId, fmtMt, fmtNum } from "@/lib/core";
+import { useHist, usePrices } from "@/lib/use-prices";
 import { rarity } from "@/lib/i18n";
 import Link from "next/link";
 import MarketBoard from "@/components/market-board";
+import RecentSales from "@/components/recent-sales";
 
 const ALL = cards as unknown as IndexCard[];
 
@@ -19,18 +20,21 @@ const TABS: { key: Tab; label: string }[] = [
   { key: "fall", label: "跌幅榜" },
 ];
 
-/** 由走势首尾点算涨跌百分比，不足 2 点返回 null */
-function pct(entry: { tr?: number[]; tp?: number[] } | undefined, pc: boolean): number | null {
-  const pts = (pc ? entry?.tp : entry?.tr) ?? [];
-  const a = pts.filter((v) => v != null);
-  if (a.length < 2 || a[0] <= 0) return null;
-  return ((a[a.length - 1] - a[0]) / a[0]) * 100;
+type Win = "1d" | "7d";
+
+/** 区间涨跌：用自建历史（1 天 10 分钟点 / 7 天 1 小时点），不足 2 点返回 null（不拿官方无时间戳点凑数） */
+function pct(histEnt: HistEntry | undefined, pc: boolean, win: Win): number | null {
+  const pts = (pc ? (win === "7d" ? histEnt?.pc7 : histEnt?.pc) : (win === "7d" ? histEnt?.co7 : histEnt?.co)) ?? [];
+  if (pts.length < 2 || pts[0][1] <= 0) return null;
+  return ((pts[pts.length - 1][1] - pts[0][1]) / pts[0][1]) * 100;
 }
 
 export default function MarketPage() {
   const { doc } = usePrices();
+  const { doc: hist } = useHist();
   const [tab, setTab] = useState<Tab>("active");
   const [pc, setPc] = useState(false);
+  const [win, setWin] = useState<Win>("1d");
 
   const ranked = useMemo(() => {
     if (!doc) return [];
@@ -38,7 +42,7 @@ export default function MarketPage() {
       const e = doc.cards?.[String(c.id)];
       const price = priceOfId(doc, c.id, pc ? "pc" : "co");
       const sales = pc ? e?.pcs : e?.cos;
-      const chg = pct(e, pc);
+      const chg = pct(hist?.cards?.[String(c.id)], pc, win);
       return { c, price, sales: sales ?? e?.s ?? null, chg };
     });
     const withPrice = rows.filter((r) => r.price != null);
@@ -46,11 +50,11 @@ export default function MarketPage() {
       active: withPrice,
       price: withPrice.slice().sort((a, b) => (b.price ?? 0) - (a.price ?? 0)),
       volume: rows.slice().sort((a, b) => (b.sales ?? 0) - (a.sales ?? 0)),
-      rise: withPrice.filter((r) => r.chg != null).sort((a, b) => (b.chg ?? 0) - (a.chg ?? 0)),
-      fall: withPrice.filter((r) => r.chg != null).sort((a, b) => (a.chg ?? 0) - (b.chg ?? 0)),
+      rise: rows.filter((r) => r.chg != null).sort((a, b) => (b.chg ?? 0) - (a.chg ?? 0)),
+      fall: rows.filter((r) => r.chg != null).sort((a, b) => (a.chg ?? 0) - (b.chg ?? 0)),
     };
     return by[tab].slice(0, 25);
-  }, [doc, tab, pc]);
+  }, [doc, hist, tab, pc, win]);
 
   // 市场概况：按当前价格池统计，缺价不参与均价
   const summary = useMemo(() => {
@@ -102,6 +106,16 @@ export default function MarketPage() {
           ))}
         </div>
         <div className="ml-auto flex overflow-hidden rounded-lg border border-court-600 text-xs">
+          {(tab === "rise" || tab === "fall") && (
+            <>
+              {([["1d", "1 天"], ["7d", "7 天"]] as [Win, string][]).map(([v, l]) => (
+                <button key={v} onClick={() => setWin(v)}
+                  className={`px-2.5 py-1.5 border-r border-court-600 ${win === v ? "bg-accent/20 text-accent" : "text-slate-400 hover:text-ink"}`}>
+                  {l}
+                </button>
+              ))}
+            </>
+          )}
           {[["co", "主机"], ["pc", "PC"]].map(([v, l]) => (
             <button key={v} onClick={() => setPc(v === "pc")}
               className={`px-2.5 py-1.5 ${(pc ? "pc" : "co") === v ? "bg-accent/20 text-accent" : "text-slate-400"}`}>
@@ -115,6 +129,7 @@ export default function MarketPage() {
         <>
           <MarketBoard list="co" limit={15} />
           <MarketBoard list="pc" limit={15} />
+          <RecentSales limit={20} />
         </>
       ) : (
         <div className="overflow-hidden rounded-xl border border-court-600">

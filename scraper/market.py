@@ -67,7 +67,8 @@ def compact_price(summary: dict, ts_iso: str) -> dict:
         "sales": [
             {"b": s.get("current_high_bid"), "o": s.get("buyout_value") or None,
              "t": (s.get("endtime_utc") or "")[:16].replace("T", " "),
-             "p": s.get("platform")}
+             "p": s.get("platform"),
+             "bd": len(s.get("user_card_badge") or [])}
             for s in latest if s.get("current_high_bid") is not None
         ],
     }
@@ -94,15 +95,73 @@ def snapshot(http: Client, card_ids: list[int], version: str = "27",
     return result
 
 
+def fetch_sales_history(http: Client, version: str = "27", range_: str = "day",
+                        platform: str = "consoles", limit: int = 30) -> list[dict]:
+    """最近成交（全局，不分卡）。每条自带 userCardBadge = 这张用户卡上加的徽章 id。"""
+    try:
+        rows = _trpc_get(http, ["auctionHouse.getSalesHistory"],
+                         [{"version": version, "platform": platform, "range": range_,
+                           "limit": limit, "sort": "ended", "direction": "desc"}])
+        res = rows[0] or {}
+        return res.get("sales") or []
+    except Exception as exc:
+        print(f"[warn] salesHistory {platform}: {exc}")
+        return []
+
+
+def compact_sale(sale: dict, platform: str) -> dict | None:
+    """成交行 → 前端列表用（cb = 卡上加的徽章数，决定「有没有加徽章」）。"""
+    p = sale.get("player") or {}
+    cid = p.get("relationId")
+    if not cid:
+        return None
+    price = sale.get("soldPrice") or sale.get("buyoutValue") or 0
+    if not price:
+        return None
+    return {
+        "c": cid,
+        "n": p.get("name"),
+        "ov": p.get("overall"),
+        "th": p.get("theme") or p.get("collection"),
+        "p": platform,
+        "b": price,
+        "o": sale.get("buyoutValue") or None,
+        "t": (sale.get("endtimeUtc") or "")[:16].replace("T", " "),
+        "bd": len(sale.get("userCardBadge") or sale.get("user_card_badge") or []),
+        "bids": sale.get("bidCount"),
+        "f": sale.get("foil") or 0,
+        "g": sale.get("isOriginal") or 0,
+        "avg": sale.get("averagePrice"),
+    }
+
+
+def _live_rows(http: Client, platform: str, limit: int) -> list[dict]:
+    rows = fetch_sales_history(http, platform=platform, limit=limit)
+    out = [r for r in (compact_sale(s, platform) for s in rows) if r]
+    return out
+
+
 def write_site_prices(prices: dict[int, dict], active: list[dict] | None = None,
-                      active_pc: list[dict] | None = None) -> None:
-    """prices + 两个端各自的活跃榜 → site/public/data/prices.json。"""
+                      active_pc: list[dict] | None = None,
+                      live: dict | None = None, hist: dict | None = None) -> None:
+    """prices + 两个端各自的活跃榜 → site/public/data/prices.json；
+    另写 live.json（1 分钟级最新活跃价 + 最近成交）与 hist.json（区间点位）。"""
+    data_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "..", "site", "public", "data")
     payload = {"ts": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                "cards": {str(k): v for k, v in prices.items()},
                "active": active or [],
                "activePc": active_pc or []}
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                        "..", "site", "public", "data", "prices.json")
-    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+    with open(os.path.join(data_dir, "prices.json"), "w", encoding="utf-8", newline="\n") as fh:
         json.dump(payload, fh, ensure_ascii=False, separators=(",", ":"))
     print(f"site/public/data/prices.json 已写 {len(payload['cards'])} 卡 / active {len(payload['active'])}")
+
+    if live is not None:
+        with open(os.path.join(data_dir, "live.json"), "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(live, fh, ensure_ascii=False, separators=(",", ":"))
+        print(f"site/public/data/live.json 已写 recent {len(live.get('recent') or [])} 条")
+
+    if hist is not None:
+        with open(os.path.join(data_dir, "hist.json"), "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(hist, fh, ensure_ascii=False, separators=(",", ":"))
+        print(f"site/public/data/hist.json 已写 {len(hist.get('cards') or {})} 卡")

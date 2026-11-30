@@ -43,9 +43,58 @@ export type PriceEntry = {
   pc: number | null;  // PC 均价
   cos?: number | null; // 主机成交笔数
   pcs?: number | null; // PC 成交笔数
-  tr: number[];       // 主机走势点
+  tr: number[];       // 主机走势点（2kdb 原生 ~30 点，无时间戳）
   tp?: number[];      // PC 走势点
-  sales: { b: number; o: number | null; t: string; p?: string }[];
+  sales: PriceSale[];
+};
+
+/** 一笔拍卖成交；bd = 这张卡上加的徽章数（0/none = 没加徽章） */
+export type PriceSale = {
+  b: number;          // 成交/最高出价
+  o: number | null;   // 一口价
+  t: string;          // 结束时间（UTC 前缀）
+  p?: string;         // 价格池
+  bd?: number | null;
+};
+
+/** 最近成交（live.json 的 recent，跨卡） */
+export type LiveSale = {
+  c: number;          // 卡 id
+  n: string | null;   // 球员名
+  ov: number | null;  // 总评
+  th: string | null;  // 系列
+  p: string;          // 价格池 consoles / pc
+  b: number;          // 成交价
+  o: number | null;   // 一口价
+  t: string;          // 结束时间
+  bd: number;         // 徽章数（0 = 未加徽章）
+  bids?: number | null;
+  f?: number;         // 闪卡
+  g?: number;         // 原主
+  avg?: number | null;
+};
+
+/** [时间戳(秒), 价格] */
+export type HistPoint = [number, number];
+
+export type HistEntry = {
+  co?: HistPoint[];
+  pc?: HistPoint[];
+  co7?: HistPoint[];
+  pc7?: HistPoint[];
+};
+
+export type HistDoc = {
+  ts: string;
+  cards: Record<string, HistEntry>;
+};
+
+export type LiveDoc = {
+  ts: string;
+  cards: Record<string, { co: number | null; pc: number | null; u: string }>;
+  active: ActiveCard[];
+  activePc: ActiveCard[];
+  recent: LiveSale[];
 };
 
 export type ActiveCard = {

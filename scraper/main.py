@@ -9,6 +9,7 @@
 站点数据：运行 `python scripts/build_index.py` 生成。
 """
 import argparse
+import datetime as dt
 import json
 import os
 import sys
@@ -19,6 +20,8 @@ from .common import Client, S, out_dir, save_image
 from .parse import best_image, card_row, parse_card
 
 FULL_PATH = os.path.join(out_dir(), "cards_full.json")
+INDEX_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                          "site", "data", "cards_index.json")
 TRPC = f"{S.base}/api/trpc"
 COLS_27 = ["average_price_playstation", "average_price_xbox", "badges_summary", "date",
            "height", "overall", "position", "weight", "wingspan"]
@@ -156,19 +159,96 @@ def _active_rows(overview: dict) -> tuple[list[dict], list[int]]:
     return rows, [i for i in ids if i]
 
 
-def cmd_market(_args: argparse.Namespace) -> int:
-    from . import market as mkt
-    client = Client()
-    # 2K27 只有两个价格池：consoles（主机 PS/XBOX/SWITCH）与 pc
-    active_co, ids_co = _active_rows(mkt.fetch_market_overview(client) or {})
-    active_pc, ids_pc = _active_rows(mkt.fetch_market_overview(client, platform="pc") or {})
+def load_ids() -> list[int]:
+    """全库卡 id：优先站点索引（CI 里一定存在），退回本地抓取池。"""
+    for path in (INDEX_PATH, FULL_PATH):
+        if not os.path.exists(path):
+            continue
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+        except Exception:
+            continue
+        if isinstance(data, dict):
+            return [int(k) for k in data.keys()]
+        return [int(r["id"]) for r in data if r.get("id")]
+    return []
 
-    pool = load_full()
-    # 全库补价：活跃榜 ∪ 库内全部卡（分批拉 summary，无成交的卡会落空）
-    hot = [int(k) for k in pool.keys()]
-    ids = list(dict.fromkeys(ids_co + ids_pc + hot))
-    print(f"实时价覆盖 {len(ids)} 张（主机榜 {len(ids_co)} / PC 榜 {len(ids_pc)} / 全库 {len(hot)}）")
-    mkt.write_site_prices(mkt.snapshot(client, ids), active_co, active_pc)
+
+def _merge_recent(old: list[dict], *groups: list[dict]) -> list[dict]:
+    """最近成交去重合并（卡 + 时间 + 价格）；只留最新 40 条。"""
+    seen: dict[tuple, dict] = {}
+    for row in list(old or []) + [x for g in groups for x in (g or [])]:
+        if not row:
+            continue
+        key = (row.get("c"), row.get("t"), row.get("b"))
+        seen.setdefault(key, row)
+    return sorted(seen.values(), key=lambda r: (r.get("t") or ""), reverse=True)[:40]
+
+
+def cmd_market(args: argparse.Namespace) -> int:
+    from . import hist as H
+    from . import market as mkt
+    from . import remote as R
+
+    if args.base == "remote":
+        base = R.load_baseline()
+    else:
+        base = {"prices": {}, "hist": {"cards": {}}, "recent": []}
+
+    prices: dict[int, dict] = {int(k): v for k, v in (base["prices"].get("cards") or {}).items()}
+    hist_cards: dict = dict(base["hist"].get("cards") or {})
+    recent: list[dict] = list(base.get("recent") or [])
+    active = base["prices"].get("active") or []
+    active_pc = base["prices"].get("activePc") or []
+    live_cards: dict = {}
+
+    client = Client()
+    rounds = max(1, args.loop)
+    for r in range(rounds):
+        t0 = time.time()
+        # 2K27 只有两个价格池：consoles（主机 PS/XBOX/SWITCH）与 pc
+        overview_co = mkt.fetch_market_overview(client) or {}
+        overview_pc = mkt.fetch_market_overview(client, platform="pc") or {}
+        rows_co, ids_co = _active_rows(overview_co)
+        rows_pc, ids_pc = _active_rows(overview_pc)
+
+        ids = list(dict.fromkeys(ids_co + ids_pc))
+        if args.track:
+            # 历史点位只跟活跃榜 + 成交笔数最高的卡（详情页最常被看的就是这些）
+            hot = sorted(prices.items(), key=lambda kv: -((kv[1] or {}).get("s") or 0))
+            ids = list(dict.fromkeys(ids + [cid for cid, _ in hot[: args.track]]))
+        if not args.active_only:
+            ids = list(dict.fromkeys(ids + load_ids()))
+        print(f"[round {r + 1}/{rounds}] 实时价覆盖 {len(ids)} 张"
+              f"（主机榜 {len(ids_co)} / PC 榜 {len(ids_pc)}）")
+
+        snap = mkt.snapshot(client, ids)
+        prices.update(snap)
+        ts = int(time.time())
+        for cid, ent in snap.items():
+            H.add(hist_cards, cid, "co", ts, ent.get("co"))
+            H.add(hist_cards, cid, "pc", ts, ent.get("pc"))
+        for cid in ids:
+            ent = snap.get(cid) or prices.get(cid) or {}
+            live_cards[str(cid)] = {"co": ent.get("co"), "pc": ent.get("pc"), "u": ent.get("u")}
+
+        recent = _merge_recent(recent,
+                               mkt._live_rows(client, "consoles", args.sales_limit),
+                               mkt._live_rows(client, "pc", args.sales_limit))
+        if rows_co:
+            active = rows_co
+        if rows_pc:
+            active_pc = rows_pc
+
+        if r < rounds - 1:
+            time.sleep(max(0.0, args.interval - (time.time() - t0)))
+
+    now_iso = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    live = {"ts": now_iso, "cards": live_cards, "active": active, "activePc": active_pc,
+            "recent": recent}
+    hist_doc = {"ts": now_iso, "cards": H.prune(hist_cards)}
+    mkt.write_site_prices(prices, active, active_pc, live=live, hist=hist_doc)
     return 0
 
 
@@ -191,7 +271,15 @@ def main() -> int:
     p.add_argument("--delay", type=float, default=0.55)
     p.set_defaults(func=cmd_rescrape)
 
-    p = sub.add_parser("market", help="实时行情 → prices.json")
+    p = sub.add_parser("market", help="实时行情 → prices / live / hist")
+    p.add_argument("--loop", type=int, default=1, help="同一任务内采样轮数（每轮间隔 --interval 秒）")
+    p.add_argument("--interval", type=float, default=60, help="轮间隔（秒），默认 60 = 1 分钟一次")
+    p.add_argument("--active-only", action="store_true", help="只抓活跃榜卡（1 分钟级）")
+    p.add_argument("--track", type=int, default=20,
+                   help="额外按成交笔数跟进多少张热卡（历史点位用，0 = 关）")
+    p.add_argument("--base", choices=["remote", "local", "none"], default="remote",
+                   help="从线上 gh-pages 读回旧行情作为基线（默认 remote）")
+    p.add_argument("--sales-limit", type=int, default=20, help="每个价格池拉多少条最近成交")
     p.set_defaults(func=cmd_market)
 
     args = ap.parse_args()

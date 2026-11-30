@@ -1,0 +1,57 @@
+name: prices-fast
+
+# 1 分钟级行情：GitHub 定时任务最小 5 分钟，所以每 6 分钟起一个任务，
+# 任务内部每分钟采一次活跃卡/热卡价格，结束时发布 live.json（最近成交+活跃价）与 hist.json（区间点位）。
+# 整站不重建，前端运行时 fetch。
+on:
+  schedule:
+    # 2,8,14,...,56 分，避开整点拥堵
+    - cron: "2-59/6 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: prices-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SCRAPE_DELAY: "0.5"
+      GITHUB_TOKEN: ${{ github.token }}
+      PRICES_REPO: ${{ github.repository }}
+    steps:
+      # 源码在 2kcn 仓库；这里只取行情需要的文件（卡图不下载）
+      - uses: actions/checkout@v4
+        with:
+          repository: ftao88332-web/2kcn
+          path: src
+          sparse-checkout: |
+            scraper
+            scripts
+            site/public/data
+            site/data/cards_index.json
+          sparse-checkout-cone-mode: false
+          filter: blob:none
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: src/scraper/requirements.txt
+
+      - name: 安装依赖
+        run: pip install -r scraper/requirements.txt
+        working-directory: src
+
+      - name: 每分钟采样（5 轮 × 60 秒）
+        run: python -m scraper.main market --active-only --loop 5 --interval 60 --track 20 --base remote
+        working-directory: src
+
+      - name: 发布行情文件
+        run: python scripts/publish_prices.py
+        working-directory: src

@@ -1,10 +1,8 @@
 name: prices
 
-# 每 15 分钟只更新行情文件，不重建整站（前端运行时 fetch prices.json）。
+# 旧项目站（/2kcn）的行情任务：行情已迁到根站仓库（2kcardlab.top）的
+# prices-fast / prices-full，这里只留手动触发，避免同一份数据两处打架。
 on:
-  schedule:
-    # 避开 :00/:15/:30/:45（GitHub 整点最拥堵，*/15 常被延迟甚至丢跑）
-    - cron: "4,19,34,49 * * * *"
   workflow_dispatch:
 
 concurrency:
