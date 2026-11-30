@@ -82,9 +82,6 @@ export function BadgesGrid({ badges }: { badges: Record<string, number> }) {
             </button>
           );
         })}
-        <span className="ml-auto text-[11px] text-slate-500">
-          <Link href="/badges/" className="text-accent hover:underline">徽章库</Link>
-        </span>
       </div>
       <div className="flex flex-wrap gap-1.5">
         {shown.map(([slug, tier]) => (

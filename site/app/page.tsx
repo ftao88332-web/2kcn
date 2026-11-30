@@ -6,7 +6,6 @@ import MarketBoard from "@/components/market-board";
 import GlobalSearch from "@/components/global-search";
 import BrandLogo from "@/components/brand-logo";
 import HomeRanks from "@/components/home-ranks";
-import { BADGES } from "@/lib/badge-lexicon";
 
 const ALL = cards as unknown as IndexCard[];
 
@@ -27,11 +26,10 @@ export default function Home() {
           NBA 2K MyTEAM 数据平台
         </h1>
         <div className="mt-4 max-w-xl"><GlobalSearch /></div>
-        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
           {[
             { label: "球员卡", value: ALL.length },
             { label: "球员", value: playerCount },
-            { label: "徽章词库", value: BADGES.length },
             { label: "最新入库", value: newest || "-" },
           ].map((s) => (
             <div key={s.label} className="rounded-xl border border-court-600 bg-court-700/50 px-3 py-2.5">
@@ -86,23 +84,6 @@ export default function Home() {
         <h2 className="mb-3 text-lg font-bold text-white">高总评卡片</h2>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {topOvr.map((c) => <CardTile key={c.id} card={c} />)}
-        </div>
-      </section>
-
-      {/* 8 快捷工具 */}
-      <section>
-        <h2 className="mb-3 text-lg font-bold text-white">快捷工具</h2>
-        <div className="grid gap-3 sm:grid-cols-3">
-          {[
-            { href: "/compare/", title: "球员比较器" },
-            { href: "/lineup/", title: "阵容构建" },
-            { href: "/badges/", title: "徽章数据库" },
-          ].map((t) => (
-            <Link key={t.href} href={t.href}
-              className="rounded-xl border border-court-600 bg-court-800 p-4 transition hover:border-accent/60 hover:bg-court-650/40">
-              <p className="text-sm font-bold text-ink">{t.title}</p>
-            </Link>
-          ))}
         </div>
       </section>
     </div>
