@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { PLATFORMS, PriceEntry, fmtMt, fmtNum, relativeBy } from "@/lib/core";
 import { useHist, useLive, usePrices } from "@/lib/use-prices";
+import BadgeCount from "@/components/badge-count";
 
 const platName = (p?: string) => (p === "pc" ? "PC" : "主机");
 
@@ -48,17 +49,7 @@ function Spark({ pts, color }: { pts: number[]; color: string }) {
   );
 }
 
-/** 徽章角标：拍卖里这张卡带了多少枚额外徽章 */
-function BadgeTag({ n }: { n?: number | null }) {
-  if (n == null) return <span className="text-[11px] text-slate-600">—</span>;
-  if (n <= 0) return <span className="text-[11px] text-slate-500">未加</span>;
-  return (
-    <span className="inline-flex items-center gap-0.5 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-bold text-amber-300">
-      +{n}
-    </span>
-  );
-}
-
+/** 详情页「拍卖行 & 成交历史」面板：1 天 / 7 天自建区间 + 每分钟刷新的最新价 */
 export default function PricePanel({ cardId }: { cardId: number | string }) {
   const { doc, loading } = usePrices();
   const { doc: live } = useLive();
@@ -106,12 +97,14 @@ export default function PricePanel({ cardId }: { cardId: number | string }) {
             {w.label}
           </button>
         ))}
-        <span className="ml-auto text-[11px] text-slate-500">行情 1 分钟一次 · 更新于 {relativeBy(updated)}</span>
+        <span className="ml-auto text-[11px] text-slate-500">每分钟采集 · 快照更新于 {relativeBy(updated)}</span>
       </div>
 
       {(win === "1d" || win === "7d") && !hasHist && (
         <p className="mb-2 rounded-md border border-court-600 bg-court-900/60 px-2.5 py-1.5 text-[11px] text-slate-400">
-          这张卡不在 1 分钟采样名单（只覆盖实时活跃卡），暂无真实区间点位，可切到「2KDB」看官方采样。
+          {histEntry
+            ? "区间点位正在累积：每分钟采集，每 15 分钟落一个点，满 1 天后可看完整 1 天走势。"
+            : "这张卡不在分钟级采样名单（只覆盖活跃卡与成交最热的卡），暂无真实区间点位，可切到「2KDB」看官方采样。"}
         </p>
       )}
 
@@ -179,7 +172,7 @@ export default function PricePanel({ cardId }: { cardId: number | string }) {
             {entry.sales.slice(0, 6).map((s, i) => (
               <tr key={i} className="border-b border-court-600/50 transition-colors even:bg-court-700/30 hover:bg-court-700/60">
                 <td className="py-2 font-medium text-gain">{s.b.toLocaleString("en-US")}</td>
-                <td className="py-2 text-right"><BadgeTag n={s.bd} /></td>
+                <td className="py-2 text-right"><BadgeCount n={s.bd} /></td>
                 <td className="py-2 text-right text-muted">{s.o ? s.o.toLocaleString("en-US") : "-"}</td>
                 <td className="py-2 text-right text-[11px] text-muted">{platName(s.p)}</td>
                 <td className="py-2 text-right text-muted">{relativeBy(s.t)}<span className="ml-1.5 text-[10px] opacity-70">{s.t.slice(11)}</span></td>

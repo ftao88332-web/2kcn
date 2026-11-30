@@ -5,6 +5,7 @@ import { useLive, usePrices } from "@/lib/use-prices";
 import Link from "next/link";
 import { rarity } from "@/lib/i18n";
 import cardIds from "@/data/card_ids.json";
+import BadgeCount from "@/components/badge-count";
 
 /** 有详情页的卡；行情榜偶尔会带进库里还没有的卡，别做成死链 */
 const HAS_PAGE = new Set(cardIds as number[]);
@@ -38,6 +39,7 @@ export default function MarketBoard({ list = "co", limit = 10 }: { list?: "co" |
               <th className="px-3 py-2">卡</th>
               <th className="px-3 py-2">系列</th>
               <th className="px-2 py-2 text-right">成交均价</th>
+              <th className="hidden px-2 py-2 text-right sm:table-cell">徽章</th>
               <th className="hidden px-2 py-2 text-right sm:table-cell">成交笔数</th>
               <th className="hidden px-3 py-2 text-right md:table-cell">最近成交</th>
             </tr>
@@ -64,6 +66,9 @@ export default function MarketBoard({ list = "co", limit = 10 }: { list?: "co" |
                   </td>
                   <td className="px-3 py-2 text-xs text-slate-400">{a.theme ?? a.camp ?? ""}</td>
                   <td className={`px-2 py-2 text-right font-mono ${pc ? "text-accent" : "text-gain"}`}>{fmtMt(liveP ?? a.price)}</td>
+                  <td className="hidden px-2 py-2 text-right sm:table-cell">
+                    <BadgeCount n={doc?.cards?.[String(a.id)]?.sales?.[0]?.bd} empty="—" />
+                  </td>
                   <td className="hidden px-2 py-2 text-right text-slate-400 sm:table-cell">{a.sales?.toLocaleString("en-US") ?? "-"}</td>
                   <td className="hidden px-3 py-2 text-right text-slate-500 md:table-cell">{relativeBy(a.last)}</td>
                 </tr>
@@ -71,7 +76,7 @@ export default function MarketBoard({ list = "co", limit = 10 }: { list?: "co" |
             })}
             {!rs.length && (
               <tr>
-                <td colSpan={5} className="px-3 py-6 text-center text-slate-500">
+                <td colSpan={6} className="px-3 py-6 text-center text-slate-500">
                   暂无数据
                 </td>
               </tr>

@@ -6,6 +6,7 @@ import cardIds from "@/data/card_ids.json";
 import { fmtMt, relativeBy, LiveSale } from "@/lib/core";
 import { useLive } from "@/lib/use-prices";
 import { rarity } from "@/lib/i18n";
+import BadgeCount from "@/components/badge-count";
 
 const HAS_PAGE = new Set(cardIds as number[]);
 const platName = (p?: string) => (p === "pc" ? "PC" : "主机");
@@ -72,13 +73,7 @@ export default function RecentSales({ limit = 20 }: { limit?: number }) {
                     <td className="hidden px-3 py-2 text-xs text-slate-400 sm:table-cell">{r.th ?? ""}</td>
                     <td className="px-2 py-2 text-right font-mono text-gain">{fmtMt(r.b)}</td>
                     <td className="px-2 py-2 text-right">
-                      {r.bd > 0 ? (
-                        <span className="inline-flex items-center rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-bold text-amber-300">
-                          +{r.bd}
-                        </span>
-                      ) : (
-                        <span className="text-[11px] text-slate-500">未加</span>
-                      )}
+                      <BadgeCount n={r.bd} />
                     </td>
                     <td className="hidden px-2 py-2 text-right text-xs text-muted md:table-cell">
                       {r.o ? r.o.toLocaleString("en-US") : "-"}
