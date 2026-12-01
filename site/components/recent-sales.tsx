@@ -24,7 +24,8 @@ export default function RecentSales({ limit = 20 }: { limit?: number }) {
         <h2 className="text-sm font-bold text-ink">最近拍卖成交</h2>
         <span className="text-[11px] text-muted">成交时卡上加了多少枚徽章</span>
         <button onClick={() => setOnlyBadge((v) => !v)}
-          className={`ml-auto rounded-md border px-2 py-0.5 text-[11px] ${onlyBadge ? "border-[#A78BFA]/60 bg-[#A78BFA]/10 text-[#C4B5FD]" : "border-court-600 text-slate-400"}`}>
+          className={`ml-auto rounded-md border px-2 py-0.5 text-[11px] ${onlyBadge ? "font-semibold" : "border-court-600 text-slate-400"}`}
+          style={onlyBadge ? { borderColor: "#A78BFA99", background: "#A78BFA1A", color: "#C4B5FD" } : undefined}>
           只看带徽章
         </button>
         <span className="text-[11px] text-slate-500">更新于 {doc ? relativeBy(doc.ts) : "-"}</span>
