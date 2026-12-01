@@ -1,221 +1,129 @@
 "use client";
 
 import { useState } from "react";
-import { IndexCard, withBase } from "@/lib/core";
-import { weightText, lengthText } from "@/lib/units";
-import { TIER_CN, TIER_EN, TIER_COLOR } from "@/lib/i18n";
-import { LEVELS } from "@/lib/badge-lexicon";
-import { AttrsGroups, BadgesGrid, Hotzones, AnimationsGrid, DuoRow, EvoRow } from "@/components/detail-sections";
-import BadgeItem from "@/components/badge-item";
+import { IndexCard } from "@/lib/core";
+import PlayerHeader from "@/components/player/player-header";
+import PlayerNav, { type NavItem } from "@/components/player/player-nav";
+import PlayerAttributes from "@/components/player/player-attributes";
+import PlayerBadges from "@/components/player/player-badges";
+import { AnimationsGrid, DuoRow, EvoRow, Hotzones } from "@/components/detail-sections";
 import PricePanel from "@/components/price-panel";
-import { useFavorites } from "@/lib/use-favorites";
 
-type Tab = "overview" | "attributes" | "badges" | "animations" | "hotzones" | "market";
-
-const TABS: { key: Tab; label: string; en: string }[] = [
-  { key: "overview", label: "概览", en: "Overview" },
-  { key: "attributes", label: "属性", en: "Attributes" },
-  { key: "badges", label: "徽章", en: "Badges" },
-  { key: "animations", label: "动作包", en: "Animations" },
-  { key: "hotzones", label: "热区", en: "Hot Zones" },
-  { key: "market", label: "行情", en: "Market" },
-];
-
-function Meta({ label, value }: { label: string; value: React.ReactNode }) {
+/** 模块卡片外壳：统一标题、锚点与滚动留白（吸顶导航约 110px） */
+function Block({
+  id, title, en, extra, children,
+}: {
+  id: string;
+  title: string;
+  en?: string;
+  extra?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
-    <div className="min-w-0">
-      <p className="text-[11px] text-muted">{label}</p>
-      <p className="mt-0.5 truncate text-sm font-medium text-ink">{value}</p>
-    </div>
+    <section
+      id={id}
+      style={{ scrollMarginTop: 118 }}
+      className="rounded-xl border border-court-600 bg-court-800 p-4 shadow-lg shadow-black/10 sm:p-5"
+    >
+      <div className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b border-court-600 pb-2">
+        <h2 className="text-sm font-bold text-ink sm:text-base">{title}</h2>
+        {en && <span className="text-[10px] uppercase tracking-widest text-slate-500">{en}</span>}
+        {extra && <span className="ml-auto text-[11px] text-muted">{extra}</span>}
+      </div>
+      {children}
+    </section>
   );
 }
 
-function badgeSummary(badges: Record<string, unknown>): string {
-  const c: Record<number, number> = {};
-  for (const v of Object.values(badges)) {
-    const n = Number(v);
-    if (Number.isFinite(n) && n > 0) c[n] = (c[n] ?? 0) + 1;
-  }
-  return LEVELS.filter((l) => c[l.tier]).map((l) => `${l.name_zh}×${c[l.tier]}`).join(" · ") || "暂无徽章";
-}
-
 export default function PlayerDetail({ card }: { card: IndexCard }) {
+  const [openAnim, setOpenAnim] = useState(false);
   const badges = (card.badges ?? {}) as Record<string, number>;
   const hz = (card.hotzones ?? {}) as Record<string, unknown>;
-  return <PlayerDetailInner card={card} badges={badges} hz={hz} />;
-}
-
-function PlayerDetailInner({ card, badges, hz }: { card: IndexCard; badges: Record<string, number>; hz: Record<string, unknown> }) {
-  const { has, toggle } = useFavorites();
-  const fav = has(card.id);
-  const [tab, setTab] = useState<Tab>("overview");
-  const topBadges = Object.entries(badges)
-    .map(([slug, tier]) => ({ slug, tier: Number(tier) }))
-    .filter((b) => b.tier > 0)
-    .sort((a, b) => b.tier - a.tier)
-    .slice(0, 6);
   const hasHz = Object.keys(hz).length > 0;
-  const hasAnim = card.animations && Object.keys(card.animations).length > 0;
+  const hasAnim = Boolean(card.animations && Object.keys(card.animations).length);
+  const badgeCount = Object.values(badges).filter((v) => typeof v === "number" && v > 0).length;
+  const plays = (card.plays ?? []) as string[];
+
+  const items: NavItem[] = [
+    { id: "overview", label: "概览", en: "Overview" },
+    { id: "attributes", label: "属性", en: "Attributes" },
+    { id: "badges", label: "徽章", en: "Badges" },
+    { id: "animations", label: "动作包", en: "Animations", disabled: !hasAnim },
+    { id: "hotzones", label: "热区", en: "Hot Zones", disabled: !hasHz },
+    { id: "market", label: "行情", en: "Market" },
+  ];
 
   return (
     <div className="space-y-4">
-      {/* Header：名称 / OVR / 位置 / 系列 */}
-      <section className="rounded-xl border border-court-600 bg-court-800 p-5 shadow-lg shadow-black/20 sm:p-6">
-        <div className="grid gap-5 md:grid-cols-[auto,1fr]">
-          <div className="w-fit rounded-xl border border-court-600 bg-court-700/60 p-1.5">
-            {card.image ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={withBase(card.image)} alt={card.name}
-                className="aspect-[3/4] w-52 rounded-lg object-cover sm:w-64 lg:w-72" />
-            ) : (
-              <div className="grid aspect-[3/4] w-52 place-items-center rounded-lg bg-court-700 text-xs text-muted sm:w-64 lg:w-72">
-                暂无卡面
-              </div>
-            )}
+      <PlayerHeader card={card} />
+      <PlayerNav items={items} />
+
+      <Block id="overview" title="概览" en="Overview"
+        extra={plays.length > 0 ? `${plays.length} 个打法标签` : undefined}>
+        {plays.length > 0 ? (
+          <div className="mb-4 flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-muted">打法标签</span>
+            {plays.map((p) => (
+              <span key={p} className="rounded border border-court-600 bg-court-900/60 px-1.5 py-0.5 text-[11px] text-muted">
+                {p}
+              </span>
+            ))}
           </div>
+        ) : (
+          <p className="mb-4 text-[11px] text-slate-500">该卡暂无打法标签收录。</p>
+        )}
 
-          <div className="flex min-w-0 flex-col justify-between gap-3">
-            <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
-              <p className="text-7xl font-black leading-none text-accent sm:text-8xl">{card.overall ?? "?"}</p>
-              <div className="min-w-0 pb-1">
-                <div className="flex items-center gap-2">
-                  <h1 className="break-words text-3xl font-black leading-tight text-ink sm:text-4xl">{card.name}</h1>
-                  <button onClick={() => toggle(card.id)}
-                    title={fav ? "取消收藏" : "收藏"}
-                    className={`rounded-full border px-2.5 py-1 text-sm transition ${fav ? "border-amber-400/60 bg-amber-400/10 text-amber-300" : "border-court-600 text-slate-400 hover:text-ink"}`}>
-                    {fav ? "★ 已收藏" : "☆ 收藏"}
-                  </button>
-                </div>
-                <p className="mt-1.5 text-sm text-muted">
-                  {card.position ?? ""}{card.sec ? ` / ${card.sec}` : ""}
-                  {" · "}<span className="text-ink/90">{card.team ?? "自由球员"}</span>
-                  {(card.theme || card.collection) && (
-                    <span className="ml-1.5 text-slate-500">· {card.theme || card.collection}</span>
-                  )}
-                  {card.tier != null && (
-                    <span className="ml-2 inline-flex items-center gap-1 rounded border px-1.5 py-0.5 align-middle text-[11px]"
-                      style={{
-                        color: TIER_COLOR[card.tier] ?? "#94a3b8",
-                        borderColor: `${TIER_COLOR[card.tier] ?? "#94a3b8"}80`,
-                        background: `${TIER_COLOR[card.tier] ?? "#94a3b8"}14`,
-                      }}>
-                      <i className="h-1.5 w-1.5 rounded-full" style={{ background: TIER_COLOR[card.tier] ?? "#94a3b8" }} />
-                      {TIER_CN[card.tier] ?? `tier ${card.tier}`}
-                      <span className="opacity-70">{TIER_EN[card.tier] ?? ""}</span>
-                    </span>
-                  )}
-                </p>
-                {(card.off_overall != null || card.def_overall != null) && (
-                  <p className="mt-1 text-[11px] text-muted">
-                    进攻总评 <b className="text-ink/90">{card.off_overall ?? "-"}</b>
-                    <span className="mx-1.5 opacity-60">·</span>
-                    防守总评 <b className="text-ink/90">{card.def_overall ?? "-"}</b>
-                    <span className="mx-1.5 opacity-60">·</span>
-                    徽章 <b className="text-ink/90">{card.badge_count ?? Object.values(badges).filter((v) => v > 0).length}</b>
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {topBadges.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {topBadges.map((b) => <BadgeItem key={b.slug} badgeId={b.slug} tier={b.tier} />)}
-              </div>
-            )}
+        <div className="grid gap-4 md:grid-cols-2">
+          <div>
+            <p className="mb-2 text-[11px] font-bold tracking-widest text-muted">双人组 DUO</p>
+            {card.duos && card.duos.length > 0
+              ? <DuoRow duos={card.duos} />
+              : <p className="text-[11px] text-slate-500">该卡没有双人组。</p>}
+          </div>
+          <div>
+            <p className="mb-2 text-[11px] font-bold tracking-widest text-muted">进化路线 EVO</p>
+            {card.evos && card.evos.length > 0
+              ? <EvoRow evos={card.evos} />
+              : <p className="text-[11px] text-slate-500">该卡没有进化阶段。</p>}
           </div>
         </div>
-      </section>
+      </Block>
 
-      {/* 六个 Tab */}
-      <nav className="sticky top-14 z-20 -mx-1 flex gap-1 overflow-x-auto rounded-xl border border-court-600 bg-court-800/95 p-1.5 backdrop-blur">
-        {TABS.map((t) => {
-          const disabled = (t.key === "hotzones" && !hasHz) || (t.key === "animations" && !hasAnim);
-          return (
-            <button key={t.key} disabled={disabled} onClick={() => setTab(t.key)}
-              className={`shrink-0 rounded-lg px-3 py-1.5 text-xs transition ${
-                tab === t.key ? "bg-accent/20 text-accent" : disabled ? "text-slate-600" : "text-slate-400 hover:text-ink"
-              }`}>
-              {t.label}
-              <span className="ml-1 hidden text-[10px] opacity-60 sm:inline">{t.en}</span>
-            </button>
-          );
-        })}
-      </nav>
+      <Block id="attributes" title="属性" en="Attributes">
+        <PlayerAttributes attrs={(card.attrs ?? {}) as Record<string, unknown>} />
+      </Block>
 
-      {tab === "overview" && (
-        <>
-          <section className="rounded-xl border border-court-600 bg-court-800 p-5">
-            <h2 className="mb-4 text-base font-bold text-ink">基本信息</h2>
-            <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-5">
-              <Meta label="身高" value={lengthText(card.height_cm)} />
-              <Meta label="臂展" value={lengthText(card.wingspan_cm)} />
-              <Meta label="体重" value={weightText(card.weight_kg, card.weight_lb, { withLb: true })} />
-              <Meta label="卡种" value={card.version?.toUpperCase()} />
-              <Meta label="卡包 / 系列" value={card.theme || card.collection || "-"} />
-              <Meta label="主位置 / 副位置" value={`${card.position ?? "-"}${card.sec ? ` / ${card.sec}` : ""}`} />
-              <Meta label="出卡日期" value={card.release_date ?? "未知"} />
-              <Meta label="徽章总数" value={`${Object.values(badges).filter((v) => v > 0).length} 个`} />
-            </div>
-            {card.plays && card.plays.length > 0 && (
-              <div className="mt-4 flex flex-wrap gap-1.5 border-t border-court-600 pt-4">
-                <span className="text-[11px] text-muted">打法标签</span>
-                {card.plays.map((p) => (
-                  <span key={p} className="rounded border border-court-600 bg-court-900/60 px-1.5 py-0.5 text-[11px] text-muted">{p}</span>
-                ))}
-              </div>
+      <Block id="badges" title="徽章" en="Badges" extra={`${badgeCount} 枚`}>
+        <PlayerBadges badges={badges} />
+      </Block>
+
+      {hasAnim && (
+        <Block id="animations" title="动作包" en="Animations"
+          extra={`${Object.keys(card.animations as object).length} 项`}>
+          <div className={openAnim ? "" : "relative max-h-[460px] overflow-hidden"}>
+            <AnimationsGrid animations={card.animations as Record<string, unknown>} />
+            {!openAnim && (
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-court-800 via-court-800/80 to-transparent" />
             )}
-          </section>
-          {card.duos && card.duos.length > 0 && (
-            <section className="rounded-xl border border-court-600 bg-court-800 p-5">
-              <h2 className="mb-3 text-base font-bold text-ink">双人组</h2>
-              <DuoRow duos={card.duos} />
-            </section>
-          )}
-          {card.evos && card.evos.length > 0 && (
-            <section className="rounded-xl border border-court-600 bg-court-800 p-5">
-              <h2 className="mb-3 text-base font-bold text-ink">进化路线</h2>
-              <EvoRow evos={card.evos} />
-            </section>
-          )}
-        </>
+          </div>
+          <button
+            onClick={() => setOpenAnim((v) => !v)}
+            className="mt-2 w-full rounded-lg border border-court-600 py-1.5 text-[11px] text-slate-400 transition hover:border-accent/50 hover:text-accent">
+            {openAnim ? "收起动作包" : `展开全部 ${Object.keys(card.animations as object).length} 项动作`}
+          </button>
+        </Block>
       )}
 
-      {tab === "attributes" && (
-        <section className="rounded-xl border border-court-600 bg-court-800 p-5">
-          <h2 className="mb-4 text-base font-bold text-ink">属性</h2>
-          <AttrsGroups attrs={(card.attrs ?? {}) as Record<string, unknown>} />
-        </section>
-      )}
-
-      {tab === "badges" && (
-        <section className="rounded-xl border border-court-600 bg-court-800 p-5">
-          <h2 className="mb-4 flex items-center gap-2 text-base font-bold text-ink">
-            徽章 <span className="text-xs font-normal text-muted">{badgeSummary(badges)}</span>
-          </h2>
-          <BadgesGrid badges={badges} />
-        </section>
-      )}
-
-      {tab === "animations" && hasAnim && (
-        <section className="rounded-xl border border-court-600 bg-court-800 p-5">
-          <h2 className="mb-4 text-base font-bold text-ink">动作包</h2>
-          <AnimationsGrid animations={card.animations as Record<string, unknown>} />
-        </section>
-      )}
-
-      {tab === "hotzones" && hasHz && (
-        <section className="rounded-xl border border-court-600 bg-court-800 p-5">
-          <h2 className="mb-4 text-base font-bold text-ink">投篮热区</h2>
+      {hasHz && (
+        <Block id="hotzones" title="投篮热区" en="Hot Zones"
+          extra="2K27 原始热区，不代表命中率">
           <Hotzones hz={hz} />
-        </section>
+        </Block>
       )}
 
-      {tab === "market" && (
-        <section className="rounded-xl border border-court-600 bg-court-800 p-5">
-          <h2 className="mb-4 text-base font-bold text-ink">拍卖行 & 成交历史</h2>
-          <PricePanel cardId={card.id} />
-        </section>
-      )}
+      <Block id="market" title="市场行情" en="Market" extra="主机 / PC 分开采集">
+        <PricePanel cardId={card.id} />
+      </Block>
     </div>
   );
 }

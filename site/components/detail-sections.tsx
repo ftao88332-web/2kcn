@@ -194,8 +194,8 @@ const hzName = (v: number) => (v >= 3 ? "大热" : v === 2 ? "热" : v === 1 ? "
 export function Hotzones({ hz }: { hz: Record<string, unknown> }) {
   const val = (k: string) => (k in hz ? Number(hz[k]) : -1);
   return (
-    <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:gap-8">
-      <svg viewBox="0 0 320 300" className="h-64 w-64 shrink-0" role="img" aria-label="投篮热区半场图">
+    <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-start sm:gap-8">
+      <svg viewBox="0 0 320 300" className="h-60 w-60 shrink-0 sm:h-80 sm:w-80" role="img" aria-label="投篮热区半场图">
         {/* 底色 */}
         <rect x="20" y="10" width="280" height="280" rx="4" fill="#141824" />
 
@@ -221,13 +221,28 @@ export function Hotzones({ hz }: { hz: Record<string, unknown> }) {
         </g>
       </svg>
 
-      <div className="space-y-2 text-[11px] leading-5 text-muted">
+      <div className="min-w-0 flex-1 space-y-3 text-[11px] leading-5 text-muted">
         <p className="flex flex-wrap gap-x-4 gap-y-1">
           <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-[#B762FF] align-[-1px]" />大热</span>
           <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-gain align-[-1px]" />热</span>
           <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-accent/50 align-[-1px]" />常规</span>
           <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-court-700 align-[-1px]" />冷区</span>
         </p>
+        <div className="grid grid-cols-2 gap-1.5">
+          {HZ_ZONES.map(([key, label]) => {
+            const v = val(key);
+            return (
+              <span key={key}
+                className="flex items-center justify-between gap-2 rounded border border-court-600/60 bg-court-900/40 px-1.5 py-[3px]">
+                <span className="truncate">{label}</span>
+                <span className="shrink-0 font-medium"
+                  style={{ color: v < 0 ? "#475569" : hzColor(v) }}>
+                  {v < 0 ? "未收录" : hzName(v)}
+                </span>
+              </span>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
