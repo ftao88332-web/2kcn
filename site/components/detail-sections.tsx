@@ -187,8 +187,10 @@ const HZ_ZONES: Zone[] = [
   ["hz_under_basket", "篮下", 135, 250, 50, 40],
 ];
 
-const hzColor = (v: number) =>
-  v >= 3 ? "#B762FF" : v === 2 ? "#4ADE80" : v === 1 ? "rgba(79,140,255,.45)" : "#232736";
+/** 2K 热区配色：热区越热越红，常规区中性灰，冷区蓝色，贴近 2KDB 半场热区图观感 */
+const hzFill = (v: number) => (v >= 3 ? "#FF1F1F" : v === 2 ? "#C21818" : v === 1 ? "#39404F" : "#23429B");
+const hzText = (v: number) => (v >= 3 ? "#FF6B6B" : v === 2 ? "#F05252" : v === 1 ? "#94A3B8" : "#6B93F0");
+const hzOpacity = (v: number) => (v >= 3 ? 0.97 : v === 2 ? 0.9 : v === 1 ? 0.8 : 0.85);
 const hzName = (v: number) => (v >= 3 ? "大热" : v === 2 ? "热" : v === 1 ? "常规" : "冷区");
 
 export function Hotzones({ hz }: { hz: Record<string, unknown> }) {
@@ -197,36 +199,36 @@ export function Hotzones({ hz }: { hz: Record<string, unknown> }) {
     <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-start sm:gap-8">
       <svg viewBox="0 0 320 300" className="h-60 w-60 shrink-0 sm:h-80 sm:w-80" role="img" aria-label="投篮热区半场图">
         {/* 底色 */}
-        <rect x="20" y="10" width="280" height="280" rx="4" fill="#141824" />
+        <rect x="20" y="10" width="280" height="280" rx="4" fill="#0A0D15" />
 
         {HZ_ZONES.map(([key, label, x, y, w, h]) => {
           const v = val(key);
           if (v < 0) return null;
           return (
-            <rect key={key} x={x} y={y} width={w} height={h} rx="2"
-              fill={hzColor(v)} stroke="#0F1118" strokeWidth="1.5">
+            <rect key={key} x={x} y={y} width={w} height={h} rx="1"
+              fill={hzFill(v)} fillOpacity={hzOpacity(v)} stroke="#05070C" strokeWidth="1.2">
               <title>{`${label}：${hzName(v)}${v > 0 ? `（${v}）` : ""}`}</title>
             </rect>
           );
         })}
 
         {/* 球场线画在热区之上，避免被色块盖住 */}
-        <g fill="none" stroke="#0B0E16" strokeWidth="1.6" opacity=".9">
+        <g fill="none" stroke="#6B7688" strokeWidth="1.4" opacity=".95">
           <rect x="20" y="10" width="280" height="280" rx="4" />
-          <path d="M20 250 L20 105 A140 140 0 0 1 300 105 L300 250" strokeDasharray="6 4" />
+          <path d="M20 250 A140 140 0 0 1 300 250" strokeDasharray="7 5" />
           <rect x="110" y="180" width="100" height="110" />
           <circle cx="160" cy="180" r="26" />
-          <line x1="145" y1="258" x2="175" y2="258" strokeWidth="3" />
-          <circle cx="160" cy="270" r="5" stroke="#E8EBF2" strokeWidth="1.2" />
+          <line x1="145" y1="258" x2="175" y2="258" strokeWidth="3" stroke="#8E9AAD" />
+          <circle cx="160" cy="270" r="5" stroke="#F1F5F9" strokeWidth="1.2" />
         </g>
       </svg>
 
       <div className="min-w-0 flex-1 space-y-3 text-[11px] leading-5 text-muted">
         <p className="flex flex-wrap gap-x-4 gap-y-1">
-          <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-[#B762FF] align-[-1px]" />大热</span>
-          <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-gain align-[-1px]" />热</span>
-          <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-accent/50 align-[-1px]" />常规</span>
-          <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-court-700 align-[-1px]" />冷区</span>
+          <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-[#FF1F1F] align-[-1px]" />大热</span>
+          <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-[#C21818] align-[-1px]" />热</span>
+          <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-[#39404F] align-[-1px]" />常规</span>
+          <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-[#23429B] align-[-1px]" />冷区</span>
         </p>
         <div className="grid grid-cols-2 gap-1.5">
           {HZ_ZONES.map(([key, label]) => {
@@ -236,7 +238,7 @@ export function Hotzones({ hz }: { hz: Record<string, unknown> }) {
                 className="flex items-center justify-between gap-2 rounded border border-court-600/60 bg-court-900/40 px-1.5 py-[3px]">
                 <span className="truncate">{label}</span>
                 <span className="shrink-0 font-medium"
-                  style={{ color: v < 0 ? "#475569" : hzColor(v) }}>
+                  style={{ color: v < 0 ? "#475569" : hzText(v) }}>
                   {v < 0 ? "未收录" : hzName(v)}
                 </span>
               </span>
