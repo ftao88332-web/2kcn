@@ -1,12 +1,15 @@
 "use client";
 
 import iconsJson from "@/data/badge_icons.json";
+import hofIconsJson from "@/data/badge_hof_icons.json";
 import { levelOf } from "@/lib/services/badges";
 
 const ICONS = iconsJson as unknown as Record<string, string>;
+const HOF_ICONS = hofIconsJson as unknown as Record<string, string>;
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH || "";
 
-/** 单个徽章图标：原版图案 + 等级描边；没有图时用统一占位（首字母 + 等级色）。 */
+/** 单个徽章图标：原版图案 + 等级描边；没有图时用统一占位（首字母 + 等级色）。
+ *  名人堂(level 4)直接用重着色后的紫色图案，而不是靠描边区分。 */
 export default function BadgeIcon({
   badgeId,
   tier,
@@ -20,7 +23,7 @@ export default function BadgeIcon({
 }) {
   const lv = levelOf(tier ?? undefined);
   const color = lv?.color ?? "#64748B";
-  const src = ICONS[badgeId];
+  const src = (lv?.tier === 4 ? HOF_ICONS[badgeId] : undefined) || ICONS[badgeId];
   const px =
     size === "lg"
       ? "h-[60px] w-[60px] max-sm:h-[44px] max-sm:w-[44px]"
@@ -30,7 +33,7 @@ export default function BadgeIcon({
   return (
     <span
       className={`relative grid shrink-0 place-items-center rounded-lg border ${px}`}
-      style={{ borderColor: `${color}88`, background: `${color}14` }}
+      style={src ? { borderColor: "rgba(51,65,85,1)", background: "rgba(30,41,59,0.55)" } : { borderColor: `${color}88`, background: `${color}14` }}
     >
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
