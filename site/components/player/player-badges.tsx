@@ -125,12 +125,16 @@ export default function PlayerBadges({ badges }: { badges: Record<string, number
           const lv = levelOf(b.tier);
           return (
             <button key={b.slug} onClick={() => setOpen(b)} title={`${b.zh} · ${lv?.name_zh ?? ""}`}
-              className="flex flex-col items-center gap-1 rounded-lg border border-court-600/70 bg-court-900/40 p-2 text-center transition hover:border-accent/50 hover:bg-court-700/40">
+              className="flex flex-col items-center gap-1 rounded-lg border p-2 text-center transition hover:brightness-125"
+              style={{
+                borderColor: `${lv?.color ?? "#475569"}59`,
+                background: `linear-gradient(180deg, ${lv?.color ?? "#475569"}14 0%, rgba(15,23,42,0.35) 70%)`,
+              }}>
               <BadgeIcon badgeId={b.slug} tier={b.tier} name={b.zh} />
               <span className="line-clamp-2 min-h-[1.6rem] w-full break-words text-[10px] leading-tight text-ink/90">{b.zh}</span>
               {lv && (
-                <span className="rounded px-1 py-0.5 text-[9px] font-bold leading-none"
-                  style={{ color: lv.color, background: `${lv.color}1A` }}>
+                <span className="rounded border px-1 py-0.5 text-[9px] font-bold leading-none"
+                  style={{ color: lv.color, background: `${lv.color}22`, borderColor: `${lv.color}55` }}>
                   {lv.name_zh}
                 </span>
               )}

@@ -29,8 +29,8 @@ export default function BadgeIcon({
         : "h-[52px] w-[52px] max-sm:h-[44px] max-sm:w-[44px]";
   return (
     <span
-      className={`relative grid shrink-0 place-items-center rounded-lg border bg-court-900/60 ${px}`}
-      style={{ borderColor: `${color}66` }}
+      className={`relative grid shrink-0 place-items-center rounded-lg border ${px}`}
+      style={{ borderColor: `${color}88`, background: `${color}14` }}
     >
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
