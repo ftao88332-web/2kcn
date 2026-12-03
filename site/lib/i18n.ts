@@ -37,12 +37,12 @@ export const BADGE_TIER_CN: Record<number, string> = {
 export const TIER_CN: Record<number, string> = {
   4: "金", 5: "翡翠", 6: "蓝宝石", 7: "红宝石",
   9: "紫水晶", 10: "钻石", 11: "粉钻", 12: "银河欧泊",
-  13: "暗物质", 14: "像素", 15: "熔岩", 21: "G.O.A.T.",
+  13: "暗物质", 14: "像素", 15: "熔岩", 17: "伽马", 21: "G.O.A.T.",
 };
 export const TIER_EN: Record<number, string> = {
   4: "Gold", 5: "Emerald", 6: "Sapphire", 7: "Ruby",
   9: "Amethyst", 10: "Diamond", 11: "Pink Diamond", 12: "Galaxy Opal",
-  13: "Dark Matter", 14: "Pixel", 15: "Magma", 21: "G.O.A.T.",
+  13: "Dark Matter", 14: "Pixel", 15: "Magma", 17: "Gamma", 21: "G.O.A.T.",
 };
 
 /** tier → 稀有度色（近似 2kdb 卡面配色） */
@@ -50,6 +50,7 @@ export const TIER_COLOR: Record<number, string> = {
   4: "#E3B341", 5: "#2ECC71", 6: "#4A90E2", 7: "#E5484D",
   9: "#A371F7", 10: "#7DD3FC", 11: "#F472B6", 12: "#B762FF",
   13: "#6D28D9", 14: "#22D3EE", 15: "#F97316",
+  17: "#E879F9",
   21: "#FACC15",
 };
 
@@ -66,6 +67,7 @@ export function badgeCn(slug: string): { name: string; zh: boolean } {
 export function rarity(ovr: number | null | undefined): { text: string; border: string } {
   const o = ovr ?? 0;
   if (o >= 99) return { text: "text-amber-200", border: "border-amber-300/70" };   // G.O.A.T.
+  if (o >= 98) return { text: "text-fuchsia-200", border: "border-fuchsia-300/70" }; // 伽马 Gamma
   if (o >= 96) return { text: "text-orange-300", border: "border-orange-400/60" }; // 熔岩
   if (o >= 95) return { text: "text-cyan-300", border: "border-cyan-400/60" };     // 像素
   if (o >= 94) return { text: "text-purple-300", border: "border-purple-500/60" }; // 暗物质
