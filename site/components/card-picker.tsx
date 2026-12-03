@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import type { IndexCard } from "@/lib/core";
 import { withBase } from "@/lib/core";
 import { TIER_CN, TIER_COLOR } from "@/lib/i18n";
+import SearchSuggest from "@/components/search-suggest";
 
 /** 从卡库挑一张卡：按名字/系列搜索，可按位置过滤，已在榜单里的卡置灰。 */
 export default function CardPicker({
@@ -36,12 +37,25 @@ export default function CardPicker({
           <button onClick={onClose} className="ml-auto rounded-lg border border-court-600 px-2 py-1 text-xs text-slate-400 hover:text-white">关闭</button>
         </div>
         <div className="flex flex-wrap gap-2">
-          <input
+          <SearchSuggest
             autoFocus
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={setQ}
             placeholder="搜索球员名 / 系列（如 Jokic / 赛季）"
-            className="h-9 min-w-0 flex-1 rounded-lg border border-court-600 bg-court-900 px-3 text-xs text-ink outline-none focus:border-accent"
+            showAllLink={false}
+            emptyHint="没有匹配的球员卡"
+            max={8}
+            results={(kw) => {
+              const low = kw.trim().toLowerCase();
+              return cards
+                .filter((c) => (pos ? (c.position ?? "").includes(pos) : true))
+                .filter((c) => !excludes.has(c.id))
+                .filter((c) => `${c.name} ${c.version ?? ""} ${c.sec ?? ""} ${c.collection ?? ""}`.toLowerCase().includes(low));
+            }}
+            onPick={(c) => onPick(c.id)}
+            wrapperClassName="relative h-9 min-w-0 flex-1"
+            panelWidth={420}
+            inputClassName="h-9 w-full rounded-lg border border-court-600 bg-court-900 px-3 text-xs text-ink outline-none focus:border-accent"
           />
           <div className="flex flex-wrap gap-1">
             {["", "PG", "SG", "SF", "PF", "C"].map((p) => (

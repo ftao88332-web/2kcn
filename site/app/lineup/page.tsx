@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import cards from "@/data/cards_index.json";
 import { IndexCard, fmtMt, withBase } from "@/lib/core";
 import { usePrices } from "@/lib/use-prices";
+import SearchSuggest from "@/components/search-suggest";
 
 const ALL = cards as unknown as IndexCard[];
 const BY_ID = new Map(ALL.map((c) => [c.id, c]));
@@ -362,9 +363,21 @@ export default function LineupPage() {
                 </p>
                 <button onClick={() => setSlot(null)} className="text-xs text-slate-500 hover:text-ink">取消</button>
               </div>
-              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)}
+              <SearchSuggest value={q} onChange={setQ} autoFocus
                 placeholder={`搜索 ${slotPos} 球员 / 球队 / 系列`}
-                className="w-full rounded-lg border border-court-600 bg-court-900 px-3 py-2 text-sm outline-none focus:border-accent" />
+                showAllLink={false}
+                emptyHint={`没有匹配的 ${slotPos} 卡片`}
+                results={(kw) => {
+                  const low = kw.trim().toLowerCase();
+                  return ALL
+                    .filter((c) => !used.has(c.id))
+                    .filter((c) => !slotPos || positionsOf(c).includes(slotPos))
+                    .filter((c) => [c.name, c.team, c.theme, c.collection].some((v) => (v ?? "").toLowerCase().includes(low)));
+                }}
+                onPick={(c) => put(c.id)}
+                wrapperClassName="relative w-full"
+                panelWidth={420}
+                inputClassName="w-full rounded-lg border border-court-600 bg-court-900 px-3 py-2 text-sm text-ink outline-none placeholder:text-slate-500 focus:border-accent" />
               <div className="max-h-[520px] space-y-1.5 overflow-y-auto pr-1">
                 {results.map((c) => (
                   <button key={c.id} onClick={() => put(c.id)}

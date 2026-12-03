@@ -27,7 +27,7 @@ export default function Home() {
         <h1 className="mt-2 text-2xl font-black leading-tight text-white sm:text-3xl">
           NBA 2K MyTEAM 数据平台
         </h1>
-        <div className="mt-4 max-w-xl"><GlobalSearch /></div>
+        <div className="mt-4 max-w-xl"><GlobalSearch variant="hero" /></div>
         <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
           {[
             { label: "球员卡", value: ALL.length },

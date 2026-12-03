@@ -7,6 +7,7 @@ import { priceOfId, withBase, PLATFORMS } from "@/lib/core";
 import { CARDS, QueryCard, quickSearch, stat, positionsOf } from "@/lib/services/cards";
 import { BADGES, holdersOf } from "@/lib/services/badges";
 import BadgeItem from "@/components/badge-item";
+import SearchSuggest from "@/components/search-suggest";
 import { TIER_CN } from "@/lib/i18n";
 import { weightText, mtText } from "@/lib/units";
 
@@ -79,7 +80,6 @@ export default function ComparePage() {
   const { doc } = usePrices();
   const [ids, setIds] = useState<number[]>([]);
   const [q, setQ] = useState("");
-  const [open, setOpen] = useState(false);
   const [basis, setBasis] = useState<"co" | "pc">("co");
 
   useEffect(() => {
@@ -105,16 +105,10 @@ export default function ComparePage() {
     }
     return m;
   }, [picked]);
-  const results = useMemo(
-    () => (q.trim() ? quickSearch(q, 8).filter((c) => !ids.includes(c.id)) : []),
-    [q, ids]
-  );
-
   const add = (c: QueryCard) => {
     if (ids.length >= MAX || ids.includes(c.id)) return;
     setIds([...ids, c.id]);
     setQ("");
-    setOpen(false);
   };
   const remove = (id: number) => setIds(ids.filter((x) => x !== id));
 
@@ -139,25 +133,19 @@ export default function ComparePage() {
       </div>
 
       <div className="rounded-xl border border-court-600 bg-court-800 p-4">
-        <div className="relative">
-          <input value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
-            onFocus={() => setOpen(true)}
-            placeholder="输入球员名 / 球队 / 系列，添加要比较的卡"
-            className="w-full rounded-lg border border-court-600 bg-court-900 px-3 py-2 text-sm text-ink outline-none placeholder:text-slate-500 focus:border-accent/60" />
-          {open && results.length > 0 && (
-            <div className="absolute z-30 mt-1 max-h-72 w-full overflow-auto rounded-lg border border-court-600 bg-court-900 shadow-xl">
-              {results.map((c) => (
-                <button key={c.id} onClick={() => add(c)}
-                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-court-700">
-                  <span className="w-7 font-black text-accent">{c.overall}</span>
-                  <span className="text-ink">{c.name}</span>
-                  <span className="text-slate-500">{positionsOf(c).join("/")}</span>
-                  <span className="ml-auto text-slate-500">{c.tier != null ? TIER_CN[c.tier] ?? c.tier : ""}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        <SearchSuggest
+          value={q}
+          onChange={setQ}
+          placeholder="输入球员名 / 球队 / 系列，添加要比较的卡"
+          max={8}
+          showAllLink={false}
+          emptyHint="没有匹配的卡，换个名字或球队再试"
+          results={(kw) => quickSearch(kw, 8).filter((c) => !ids.includes(c.id))}
+          onPick={add}
+          wrapperClassName="relative w-full"
+          panelWidth={460}
+          inputClassName="w-full rounded-lg border border-court-600 bg-court-900 px-3 py-2 text-sm text-ink outline-none placeholder:text-slate-500 focus:border-accent/60"
+        />
         {picked.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-2">
             {picked.map((c) => (

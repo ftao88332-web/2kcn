@@ -6,6 +6,7 @@ import { priceOfId, fmtMt, PLATFORMS, IndexCard } from "@/lib/core";
 import { usePrices } from "@/lib/use-prices";
 import { TIER_CN, TIER_EN, TIER_COLOR, rarity } from "@/lib/i18n";
 import CardTile from "@/components/card-tile";
+import SearchSuggest from "@/components/search-suggest";
 import { useFavorites } from "@/lib/use-favorites";
 import { CARDS, QueryCard, stat, positionsOf } from "@/lib/services/cards";
 
@@ -231,11 +232,14 @@ export default function PlayersPage() {
       {/* 筛选栏：位置 / 卡种 / 球队 / 赛季 + 具体系列 */}
       <div className="space-y-3 rounded-xl border border-court-600 bg-court-800 p-4">
         <div className="flex flex-wrap items-center gap-3">
-          <input
+          <SearchSuggest
             value={filters.q}
-            onChange={(e) => setFilters({ ...filters, q: e.target.value })}
+            onChange={(v) => setFilters({ ...filters, q: v })}
             placeholder="搜索球员 / 球队 / 系列"
-            className="w-64 rounded-lg border border-court-600 bg-court-900 px-3 py-2 text-sm outline-none focus:border-accent"
+            showAllLink={false}
+            wrapperClassName="relative w-72"
+            panelWidth={420}
+            inputClassName="w-full rounded-lg border border-court-600 bg-court-900 px-3 py-2 text-sm text-ink outline-none placeholder:text-slate-500 focus:border-accent"
           />
           <select value={basis} onChange={(e) => setBasis(e.target.value as Basis)}
             className="rounded-lg border border-court-600 bg-court-900 px-2 py-1.5 text-xs text-ink outline-none">
