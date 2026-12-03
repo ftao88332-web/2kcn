@@ -137,7 +137,7 @@ export function byTier(list: QueryCard[]): { tier: number; count: number }[] {
   return [...m.entries()].map(([tier, count]) => ({ tier, count })).sort((a, b) => a.tier - b.tier);
 }
 
-/** 全站搜索：卡片名 / 球队 / 系列 / 球员名，按相关度粗排 */
+/** 全站搜索：卡片名优先；只有搜不到球员姓名时才用球队/系列/主题兜底 */
 export function quickSearch(q: string, limit = 10): QueryCard[] {
   const k = norm(q);
   if (!k) return [];
@@ -147,11 +147,14 @@ export function quickSearch(q: string, limit = 10): QueryCard[] {
     if (name === k) s = 100;
     else if (name.startsWith(k)) s = 70;
     else if (name.includes(k)) s = 50;
-    else if ((c.team ?? "").toLowerCase().includes(k)) s = 25;
-    else if ((c.collection ?? "").toLowerCase().includes(k)) s = 20;
-    else if ((c.theme ?? "").toLowerCase().includes(k)) s = 15;
+    else if (k.length >= 3 && (c.team ?? "").toLowerCase().includes(k)) s = 25;
+    else if (k.length >= 3 && (c.collection ?? "").toLowerCase().includes(k)) s = 20;
+    else if (k.length >= 3 && (c.theme ?? "").toLowerCase().includes(k)) s = 15;
     return { c, s: s + (c.overall ?? 0) / 100 };
   }).filter((x) => x.s > 0);
-  scored.sort((a, b) => b.s - a.s);
-  return scored.slice(0, limit).map((x) => x.c);
+  // 姓名命中时不再混入球队/系列兜底结果，避免“搜 Mourning 出 Iverson”这类噪声
+  const nameHits = scored.filter((x) => x.s >= 50);
+  const pool = nameHits.length ? nameHits : scored;
+  pool.sort((a, b) => b.s - a.s);
+  return pool.slice(0, limit).map((x) => x.c);
 }
