@@ -169,28 +169,27 @@ export function EvoRow({ evos }: { evos: NonNullable<IndexCard["evos"]> }) {
 /* ---------------- 热区 ---------------- */
 type Zone = [key: string, label: string, x: number, y: number, w: number, h: number];
 
-// 半场俯视网格：三分 5 格 + 中距离 5 格 + 近筐 3 格 + 篮下
+// 半场俯视网格：三分 5 格 + 中距离 5 格 + 近筐 3 格 + 篮下（铺满半场，白线切分）
 const HZ_ZONES: Zone[] = [
-  ["hz_3pt_left", "左翼三分", 20, 18, 56, 87],
-  ["hz_3pt_left_center", "左弧顶三分", 76, 18, 56, 87],
-  ["hz_3pt_center", "弧顶三分", 132, 18, 56, 87],
-  ["hz_3pt_right_center", "右弧顶三分", 188, 18, 56, 87],
-  ["hz_3pt_right", "右翼三分", 244, 18, 56, 87],
-  ["hz_mid_left", "左中距离", 20, 105, 56, 75],
-  ["hz_mid_left_center", "左腰中距离", 76, 105, 56, 75],
-  ["hz_mid_center", "罚球线", 132, 105, 56, 75],
-  ["hz_mid_right_center", "右腰中距离", 188, 105, 56, 75],
-  ["hz_mid_right", "右中距离", 244, 105, 56, 75],
-  ["hz_close_left", "左侧近筐", 110, 180, 33.3, 70],
-  ["hz_close_middle", "正面近筐", 143.3, 180, 33.4, 70],
-  ["hz_close_right", "右侧近筐", 176.7, 180, 33.3, 70],
-  ["hz_under_basket", "篮下", 135, 250, 50, 40],
+  ["hz_3pt_left", "左翼三分", 20, 10, 56, 102],
+  ["hz_3pt_left_center", "左弧顶三分", 76, 10, 56, 102],
+  ["hz_3pt_center", "弧顶三分", 132, 10, 56, 102],
+  ["hz_3pt_right_center", "右弧顶三分", 188, 10, 56, 102],
+  ["hz_3pt_right", "右翼三分", 244, 10, 56, 102],
+  ["hz_mid_left", "左中距离", 20, 112, 56, 86],
+  ["hz_mid_left_center", "左腰中距离", 76, 112, 56, 86],
+  ["hz_mid_center", "罚球线", 132, 112, 56, 86],
+  ["hz_mid_right_center", "右腰中距离", 188, 112, 56, 86],
+  ["hz_mid_right", "右中距离", 244, 112, 56, 86],
+  ["hz_close_left", "左侧近筐", 110, 198, 33.3, 60],
+  ["hz_close_middle", "正面近筐", 143.3, 198, 33.4, 60],
+  ["hz_close_right", "右侧近筐", 176.7, 198, 33.3, 60],
+  ["hz_under_basket", "篮下", 135, 258, 50, 32],
 ];
 
-/** 2K 热区配色：热区越热越红，常规区中性灰，冷区蓝色，贴近 2KDB 半场热区图观感 */
-const hzFill = (v: number) => (v >= 3 ? "#FF1F1F" : v === 2 ? "#C21818" : v === 1 ? "#39404F" : "#23429B");
-const hzText = (v: number) => (v >= 3 ? "#FF6B6B" : v === 2 ? "#F05252" : v === 1 ? "#94A3B8" : "#6B93F0");
-const hzOpacity = (v: number) => (v >= 3 ? 0.97 : v === 2 ? 0.9 : v === 1 ? 0.8 : 0.85);
+/** 2K 热区配色：#E91E63 品红为主（对齐 2KDB 热区图的纯色分区观感），白色分区线切块 */
+const hzFill = (v: number) => (v >= 3 ? "#FF5C8A" : v === 2 ? "#E91E63" : v === 1 ? "#B0154B" : "#2F4C9E");
+const hzText = (v: number) => (v >= 3 ? "#FF8FB0" : v === 2 ? "#F06292" : v === 1 ? "#DE5C86" : "#7BA0F5");
 const hzName = (v: number) => (v >= 3 ? "大热" : v === 2 ? "热" : v === 1 ? "常规" : "冷区");
 
 export function Hotzones({ hz }: { hz: Record<string, unknown> }) {
@@ -199,36 +198,36 @@ export function Hotzones({ hz }: { hz: Record<string, unknown> }) {
     <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-start sm:gap-8">
       <svg viewBox="0 0 320 300" className="h-60 w-60 shrink-0 sm:h-80 sm:w-80" role="img" aria-label="投篮热区半场图">
         {/* 底色 */}
-        <rect x="20" y="10" width="280" height="280" rx="4" fill="#0A0D15" />
+        <rect x="20" y="10" width="280" height="280" rx="3" fill="#030712" />
 
         {HZ_ZONES.map(([key, label, x, y, w, h]) => {
           const v = val(key);
           if (v < 0) return null;
           return (
-            <rect key={key} x={x} y={y} width={w} height={h} rx="1"
-              fill={hzFill(v)} fillOpacity={hzOpacity(v)} stroke="#05070C" strokeWidth="1.2">
+            <rect key={key} x={x} y={y} width={w} height={h}
+              fill={hzFill(v)} stroke="#EAEAEA" strokeWidth="1.5">
               <title>{`${label}：${hzName(v)}${v > 0 ? `（${v}）` : ""}`}</title>
             </rect>
           );
         })}
 
-        {/* 球场线画在热区之上，避免被色块盖住 */}
-        <g fill="none" stroke="#6B7688" strokeWidth="1.4" opacity=".95">
-          <rect x="20" y="10" width="280" height="280" rx="4" />
-          <path d="M20 250 A140 140 0 0 1 300 250" strokeDasharray="7 5" />
-          <rect x="110" y="180" width="100" height="110" />
+        {/* 球场线：白色细线压在热区之上 */}
+        <g fill="none" stroke="#EAEAEA" strokeWidth="1.6" opacity=".95">
+          <rect x="20" y="10" width="280" height="280" rx="3" />
+          <path d="M20 250 A140 140 0 0 1 300 250" />
+          <rect x="110" y="198" width="100" height="92" />
           <circle cx="160" cy="180" r="26" />
-          <line x1="145" y1="258" x2="175" y2="258" strokeWidth="3" stroke="#8E9AAD" />
-          <circle cx="160" cy="270" r="5" stroke="#F1F5F9" strokeWidth="1.2" />
+          <line x1="145" y1="288" x2="175" y2="288" strokeWidth="3" />
+          <circle cx="160" cy="262" r="6" strokeWidth="1.4" />
         </g>
       </svg>
 
       <div className="min-w-0 flex-1 space-y-3 text-[11px] leading-5 text-muted">
         <p className="flex flex-wrap gap-x-4 gap-y-1">
-          <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-[#FF1F1F] align-[-1px]" />大热</span>
-          <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-[#C21818] align-[-1px]" />热</span>
-          <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-[#39404F] align-[-1px]" />常规</span>
-          <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-[#23429B] align-[-1px]" />冷区</span>
+          <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-[#FF5C8A] align-[-1px]" />大热</span>
+          <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-[#E91E63] align-[-1px]" />热</span>
+          <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-[#B0154B] align-[-1px]" />常规</span>
+          <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-[#2F4C9E] align-[-1px]" />冷区</span>
         </p>
         <div className="grid grid-cols-2 gap-1.5">
           {HZ_ZONES.map(([key, label]) => {
