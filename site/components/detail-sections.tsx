@@ -171,34 +171,34 @@ type Zone = [key: string, label: string, x: number, y: number, w: number, h: num
 
 // 半场俯视网格：三分 5 格 + 中距离 5 格 + 近筐 3 格 + 篮下（铺满半场，白线切分）
 const HZ_ZONES: Zone[] = [
-  ["hz_3pt_left", "左翼三分", 20, 10, 56, 102],
-  ["hz_3pt_left_center", "左弧顶三分", 76, 10, 56, 102],
-  ["hz_3pt_center", "弧顶三分", 132, 10, 56, 102],
-  ["hz_3pt_right_center", "右弧顶三分", 188, 10, 56, 102],
-  ["hz_3pt_right", "右翼三分", 244, 10, 56, 102],
-  ["hz_mid_left", "左中距离", 20, 112, 56, 86],
-  ["hz_mid_left_center", "左腰中距离", 76, 112, 56, 86],
-  ["hz_mid_center", "罚球线", 132, 112, 56, 86],
-  ["hz_mid_right_center", "右腰中距离", 188, 112, 56, 86],
-  ["hz_mid_right", "右中距离", 244, 112, 56, 86],
-  ["hz_close_left", "左侧近筐", 110, 198, 33.3, 60],
-  ["hz_close_middle", "正面近筐", 143.3, 198, 33.4, 60],
-  ["hz_close_right", "右侧近筐", 176.7, 198, 33.3, 60],
-  ["hz_under_basket", "篮下", 135, 258, 50, 32],
+  ["hz_3pt_left", "左翼三分", 20, 20, 56, 102],
+  ["hz_3pt_left_center", "左弧顶三分", 76, 20, 56, 102],
+  ["hz_3pt_center", "弧顶三分", 132, 20, 56, 102],
+  ["hz_3pt_right_center", "右弧顶三分", 188, 20, 56, 102],
+  ["hz_3pt_right", "右翼三分", 244, 20, 56, 102],
+  ["hz_mid_left", "左中距离", 20, 122, 56, 86],
+  ["hz_mid_left_center", "左腰中距离", 76, 122, 56, 86],
+  ["hz_mid_center", "罚球线", 132, 122, 56, 86],
+  ["hz_mid_right_center", "右腰中距离", 188, 122, 56, 86],
+  ["hz_mid_right", "右中距离", 244, 122, 56, 86],
+  ["hz_close_left", "左侧低位", 20, 208, 90, 92],
+  ["hz_close_middle", "正面近筐", 110, 208, 100, 60],
+  ["hz_close_right", "右侧低位", 210, 208, 90, 92],
+  ["hz_under_basket", "篮下", 110, 268, 100, 32],
 ];
 
-/** 2K 热区配色：#E91E63 品红为主（对齐 2KDB 热区图的纯色分区观感），白色分区线切块 */
-const hzFill = (v: number) => (v >= 3 ? "#FF5C8A" : v === 2 ? "#E91E63" : v === 1 ? "#B0154B" : "#2F4C9E");
-const hzText = (v: number) => (v >= 3 ? "#FF8FB0" : v === 2 ? "#F06292" : v === 1 ? "#DE5C86" : "#7BA0F5");
+/** 四级配色强对比：亮红 > 品红 > 中性灰 > 冷蓝，避免相邻两档看不出来（白线仍切块） */
+const hzFill = (v: number) => (v >= 3 ? "#FF1744" : v === 2 ? "#E91E63" : v === 1 ? "#8E8E93" : "#2F6FED");
+const hzText = (v: number) => (v >= 3 ? "#FF6B7F" : v === 2 ? "#F06292" : v === 1 ? "#B4BAC5" : "#7BA0F5");
 const hzName = (v: number) => (v >= 3 ? "大热" : v === 2 ? "热" : v === 1 ? "常规" : "冷区");
 
 export function Hotzones({ hz }: { hz: Record<string, unknown> }) {
   const val = (k: string) => (k in hz ? Number(hz[k]) : -1);
   return (
     <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-start sm:gap-8">
-      <svg viewBox="0 0 320 300" className="h-60 w-60 shrink-0 sm:h-80 sm:w-80" role="img" aria-label="投篮热区半场图">
+      <svg viewBox="0 0 320 320" className="h-60 w-60 shrink-0 sm:h-80 sm:w-80" role="img" aria-label="投篮热区半场图">
         {/* 底色 */}
-        <rect x="20" y="10" width="280" height="280" rx="3" fill="#030712" />
+        <rect x="20" y="20" width="280" height="280" rx="3" fill="#030712" />
 
         {HZ_ZONES.map(([key, label, x, y, w, h]) => {
           const v = val(key);
@@ -213,21 +213,21 @@ export function Hotzones({ hz }: { hz: Record<string, unknown> }) {
 
         {/* 球场线：白色细线压在热区之上 */}
         <g fill="none" stroke="#EAEAEA" strokeWidth="1.6" opacity=".95">
-          <rect x="20" y="10" width="280" height="280" rx="3" />
-          <path d="M20 250 A140 140 0 0 1 300 250" />
-          <rect x="110" y="198" width="100" height="92" />
-          <circle cx="160" cy="180" r="26" />
-          <line x1="145" y1="288" x2="175" y2="288" strokeWidth="3" />
-          <circle cx="160" cy="262" r="6" strokeWidth="1.4" />
+          <rect x="20" y="20" width="280" height="280" rx="3" />
+          <path d="M20 260 A140 140 0 0 1 300 260" />
+          <rect x="110" y="208" width="100" height="92" />
+          <circle cx="160" cy="190" r="26" />
+          <line x1="145" y1="298" x2="175" y2="298" strokeWidth="3" />
+          <circle cx="160" cy="272" r="6" strokeWidth="1.4" />
         </g>
       </svg>
 
       <div className="min-w-0 flex-1 space-y-3 text-[11px] leading-5 text-muted">
         <p className="flex flex-wrap gap-x-4 gap-y-1">
-          <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-[#FF5C8A] align-[-1px]" />大热</span>
+          <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-[#FF1744] align-[-1px]" />大热</span>
           <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-[#E91E63] align-[-1px]" />热</span>
-          <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-[#B0154B] align-[-1px]" />常规</span>
-          <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-[#2F4C9E] align-[-1px]" />冷区</span>
+          <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-[#8E8E93] align-[-1px]" />常规</span>
+          <span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-[#2F6FED] align-[-1px]" />冷区</span>
         </p>
         <div className="grid grid-cols-2 gap-1.5">
           {HZ_ZONES.map(([key, label]) => {
