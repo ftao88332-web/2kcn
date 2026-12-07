@@ -35,7 +35,10 @@ function useSkew(serverNow: string | null | undefined): number {
   const [skew, setSkew] = useState(0);
   useEffect(() => {
     const t = serverNow ? Date.parse(serverNow) : NaN;
-    if (Number.isFinite(t)) setSkew(t - Date.now());
+    if (!Number.isFinite(t)) return;
+    const raw = t - Date.now();
+    // 只用来修本机时钟漂移（秒到分钟级）；数据本身旧了就照旧报过期，不能把倒计时倒回过去
+    setSkew(Math.max(-120_000, Math.min(120_000, raw)));
   }, [serverNow]);
   return skew;
 }
@@ -112,6 +115,17 @@ function EmptyState({ phase, doc }: { phase: Phase; doc: ListingsDoc | null }) {
         <p className="text-lg font-bold text-amber-200">拍卖数据暂时不可用</p>
         <p className="mt-1 text-xs text-muted">
           采集端暂时取不到挂单{lastOk ? `，最后成功采集于 ${lastOk}` : ""}。这里不会用成交记录或均价代替。
+        </p>
+      </div>
+    );
+  }
+  if (phase === "stale") {
+    const last = doc?.ts ? relativeBy(doc.ts) : null;
+    return (
+      <div>
+        <p className="text-lg font-bold text-amber-200">挂单数据已过期</p>
+        <p className="mt-1 text-xs text-muted">
+          最近一次采集在{last ? ` ${last}` : "较早时候"}，超过 6 分钟没有更新，这里不再显示可能已经结束的挂单。采集端恢复后会自动更新。
         </p>
       </div>
     );
