@@ -157,7 +157,7 @@ function Row({ x, now, showPlayer }: { x: Listing; now: number; showPlayer?: boo
       </td>
       <td className="py-2 pr-3 text-right text-xs text-muted">{x.nb != null ? fmtNum(x.nb) : "—"}</td>
       <td className="whitespace-nowrap py-2 pr-3 text-right text-xs text-slate-300">{x.o ? fmtMt(x.o) : "—"}</td>
-      <td className="py-2 pr-3 text-right"><BadgeCount n={x.bd} /></td>
+      <td className="whitespace-nowrap py-2 pr-3 text-right"><BadgeCount n={x.bd} /></td>
       <td className="whitespace-nowrap py-2 pr-3 text-right text-[11px] text-muted">{platName(x.p)}</td>
       <td className="whitespace-nowrap py-2 text-right font-mono text-[10px] text-slate-500" title={x.id}>
         {x.id.length > 12 ? `${x.id.slice(0, 6)}…${x.id.slice(-4)}` : x.id}
