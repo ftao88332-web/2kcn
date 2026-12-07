@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { HistDoc, LiveDoc, PricesDoc, withBase } from "@/lib/core";
+import { HistDoc, ListingsDoc, LiveDoc, PricesDoc, withBase } from "@/lib/core";
 
 /** 实时刷新间隔（采集端每分钟一轮） */
 const FAST_TTL = 60_000;
@@ -60,4 +60,9 @@ export function useLive(): { doc: LiveDoc | null; loading: boolean } {
 /** 自建历史点位：24h / 7d 真实区间（1 分钟一更，桶内覆盖） */
 export function useHist(): { doc: HistDoc | null; loading: boolean } {
   return useJson<HistDoc>("hist");
+}
+
+/** 真实在售挂单：采集端每 20 秒一轮，发布 1 分钟一次 */
+export function useListings(): { doc: ListingsDoc | null; loading: boolean } {
+  return useJson<ListingsDoc>("listings");
 }

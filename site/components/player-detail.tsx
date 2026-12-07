@@ -8,6 +8,7 @@ import PlayerAttributes from "@/components/player/player-attributes";
 import PlayerBadges from "@/components/player/player-badges";
 import { AnimationsGrid, DuoRow, EvoRow, Hotzones } from "@/components/detail-sections";
 import PricePanel from "@/components/price-panel";
+import { AuctionHousePanel } from "@/components/auction-house";
 
 /** 模块卡片外壳：统一标题、锚点与滚动留白（吸顶导航约 110px） */
 function Block({
@@ -50,6 +51,7 @@ export default function PlayerDetail({ card }: { card: IndexCard }) {
     { id: "badges", label: "徽章", en: "Badges" },
     { id: "animations", label: "动作包", en: "Animations", disabled: !hasAnim },
     { id: "hotzones", label: "热区", en: "Hot Zones", disabled: !hasHz },
+    { id: "auction", label: "拍卖行", en: "Auction House" },
     { id: "market", label: "行情", en: "Market" },
   ];
 
@@ -120,6 +122,10 @@ export default function PlayerDetail({ card }: { card: IndexCard }) {
           <Hotzones hz={hz} />
         </Block>
       )}
+
+      <Block id="auction" title="拍卖行" en="Auction House" extra="真实挂单，不做价格推算">
+        <AuctionHousePanel cardId={card.id} />
+      </Block>
 
       <Block id="market" title="市场行情" en="Market" extra="主机 / PC 分开采集">
         <PricePanel cardId={card.id} />

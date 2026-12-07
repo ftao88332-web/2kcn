@@ -4,6 +4,7 @@
   prices.json  5 分钟一次的全量快照（含每卡最近成交与徽章数）
   live.json    1 分钟一次的活跃卡最新价 + 最近成交（供行情页/详情页实时刷新）
   hist.json    自建历史点位（24h 10 分钟粒度 / 7d 1 小时粒度）
+  listings.json 真实在售挂单（采集端已在本地与上一版合并，这里原样发布）
 
 依赖环境变量：GITHUB_TOKEN、PRICES_REPO（默认取 GITHUB_REPOSITORY）。
 """
@@ -94,7 +95,9 @@ def publish(name: str, token: str, repo: str) -> bool:
                     raise
 
             text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-            print(f"{path}: 本轮 {len(fresh.get('cards') or {})} 卡 → 合并后 {len(payload.get('cards') or {})} 卡 / {len(text)} 字节")
+            desc = (f"{len(payload.get('cards') or {})} 卡" if "cards" in payload
+                    else f"{len(payload.get('items') or [])} 条挂单")
+            print(f"{path}: 本轮 {desc} → 合并后 {len(text)} 字节")
             if same:
                 print(f"{path}: 内容无变化，跳过")
                 return True
@@ -121,7 +124,7 @@ def main() -> int:
         print("缺少 GITHUB_TOKEN / PRICES_REPO", file=sys.stderr)
         return 1
     ok = True
-    for name in ("prices", "live", "hist"):
+    for name in ("prices", "live", "hist", "listings"):
         ok = publish(name, token, repo) and ok
     return 0 if ok else 1
 

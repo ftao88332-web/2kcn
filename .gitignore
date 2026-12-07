@@ -26,3 +26,6 @@ scraper/out/sitemap_cache/
 scripts/dispatch_prices.bat
 scripts/dispatch_prices.log
 check-*.png
+
+# 本地构建/截图临时目录
+.tmp/
