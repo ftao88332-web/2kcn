@@ -111,6 +111,26 @@ GitHub 自带的 cron 留着当兜底，重复触发无副作用（`concurrency`
   不允许各页另存词表。
 - 数据层关系：`Card` 存 `gem_tier`（宝石档），`CardBadge` 存 `badge_id + tier`（徽章等级），互不混用。
 
+## 成交历史（Cloudflare D1）
+
+**和行情、挂单是三套东西**：`prices.json` 是均价与走势，`listings.json` 是正在拍卖的挂单，
+D1 存的是**逐笔真实成交**（所有球员卡，不设白名单，只追加不删除）。
+
+```
+GitHub Actions ── scraper.history_collect ──► Cloudflare Worker ──► D1
+   prices-fast.yml 里的 history job（每 6 分钟增量）
+   history-backfill.yml（手动，深度翻页，断点续传）
+   history-backup.yml（每周导出 NDJSON.gz 制品，留 90 天）
+```
+
+- 写入：`POST /internal/ingest`（Bearer `INGEST_TOKEN`，仅存放在 Actions Secret 与本地 `.dev.vars`）
+- 查询：`GET /api/history`、`/api/summary`、`/api/cards/{id}/history`、`/api/cards/{id}/stats`、`/api/badges/{id}/history`
+- 备份：`GET /internal/export`（同一枚采集令牌，分页游标，不需要 Cloudflare 管理凭证）
+- 唯一键 `(source_pool, sale_id)`，`platform` 由「采集池 + id 前缀」双判，冲突或未知前缀**拒收**而不是静默归类
+- 徽章只存等级计数与原始 id：`hof / legend / gold / unknown`，映射版本 `2k27-v1`；
+  青铜、白银档不在已验证集合里，落 `unknown`，不推测名称
+- 两种游标互不覆盖：`history-incremental` 只记「上次最新成交 id」，撞到就停；`history-backfill` 记深度游标，逐页推进
+
 ## 边界
 
 - 卡图版权归 2K Sports；不挂广告、不收费。
