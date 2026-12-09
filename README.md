@@ -113,8 +113,8 @@ GitHub 自带的 cron 留着当兜底，重复触发无副作用（`concurrency`
 
 ## 成交历史（Cloudflare D1）
 
-**和行情、挂单是三套东西**：`prices.json` 是均价与走势，`listings.json` 是正在拍卖的挂单，
-D1 存的是**逐笔真实成交**（所有球员卡，不设白名单，只追加不删除）。
+**和行情是两套东西**：`prices.json` 是均价与走势，D1 存的是**逐笔真实成交**（所有球员卡，不设白名单，只追加不删除）。
+原「在售挂单」链路（`listings.json` / `scraper/listings.py`）已停用：站点不再有挂单页，采集默认关闭（`--listings` 需要显式开启）。
 
 ```
 GitHub Actions ── scraper.history_collect ──► Cloudflare Worker ──► D1
