@@ -2,10 +2,9 @@
 
 /** 拍卖成交历史（Cloudflare Worker + D1）
  *
- * 与「在售挂单」严格区分：
- *   挂单 = listings.json，只覆盖临近结束的实时切片；
- *   成交历史 = D1 里逐笔追加的真实成交，只追加不删除，幂等去重。
- * 徽章只展示等级计数（HOF / LGD / GLD），不伪造徽章名。
+ * 只展示 D1 里逐笔追加的真实成交（只追加不删除，幂等去重）。
+ * 详情页按「主机端 / PC 端」和「24 小时 / 7 天」独立切换。
+ * 徽章只展示档位计数（名人堂 / 传奇 / 黄金 / 未识别），不伪造徽章名。
  */
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -24,10 +23,10 @@ const TH = "whitespace-nowrap py-2 pr-3 text-left text-[10px] font-medium upperc
 
 const platName = (p: string) => (p === "pc" ? "PC" : "主机");
 
-function SaleTable({ rows, showPlayer, showPool }: {
+function SaleTable({ rows, showPlayer, hidePlatform }: {
   rows: SaleRow[];
   showPlayer?: boolean;
-  showPool?: boolean;
+  hidePlatform?: boolean;
 }) {
   return (
     <div className="overflow-x-auto rounded-xl border border-court-600">
@@ -40,7 +39,7 @@ function SaleTable({ rows, showPlayer, showPool }: {
             <th className={`${TH} text-right`}>一口价</th>
             <th className={`${TH} text-right`}>竞标</th>
             <th className={`${TH} text-right`}>徽章</th>
-            <th className={`${TH} text-right`}>端</th>
+            {!hidePlatform && <th className={`${TH} text-right`}>端</th>}
             <th className={`${TH} text-right`}>成交 ID</th>
           </tr>
         </thead>
@@ -88,7 +87,9 @@ function SaleTable({ rows, showPlayer, showPool }: {
                       ))
                     : <span className="text-muted">—</span>}
                 </td>
-                <td className="whitespace-nowrap py-2 pr-3 text-right text-[11px] text-muted">{platName(r.platform)}</td>
+                {!hidePlatform && (
+                  <td className="whitespace-nowrap py-2 pr-3 text-right text-[11px] text-muted">{platName(r.platform)}</td>
+                )}
                 <td className="whitespace-nowrap py-2 text-right font-mono text-[10px] text-slate-500" title={`${r.source_pool} / ${r.sale_id}`}>
                   {r.sale_id.length > 12 ? `${r.sale_id.slice(0, 6)}…${r.sale_id.slice(-4)}` : r.sale_id}
                 </td>
@@ -96,7 +97,7 @@ function SaleTable({ rows, showPlayer, showPool }: {
             );
           })}
           {!rows.length && (
-            <tr><td colSpan={showPlayer ? 8 : 7} className="px-3 py-6 text-center text-[12px] text-slate-500">没有符合条件的成交记录。</td></tr>
+            <tr><td colSpan={(showPlayer ? 7 : 6) - (hidePlatform ? 1 : 0)} className="px-3 py-6 text-center text-[12px] text-slate-500">没有符合条件的成交记录。</td></tr>
           )}
         </tbody>
       </table>
@@ -104,33 +105,50 @@ function SaleTable({ rows, showPlayer, showPool }: {
   );
 }
 
-/** 详情页：这张卡的成交历史 + 单卡统计（徽章溢价只做同卡对照） */
+/** 详情页：这张卡的成交历史 + 单卡统计（端 / 时间窗独立切换，徽章溢价只做同卡对照） */
+const WINDOWS: { key: "24h" | "7d"; label: string; hours: number }[] = [
+  { key: "24h", label: "近 24 小时", hours: 24 },
+  { key: "7d", label: "近 7 天", hours: 24 * 7 },
+];
+
+const PLAT_TABS: { key: "consoles" | "pc"; label: string }[] = [
+  { key: "consoles", label: "主机端" },
+  { key: "pc", label: "PC 端" },
+];
+
 export function AuctionHistoryPanel({ cardId }: { cardId: number | string }) {
+  const [plat, setPlat] = useState<"consoles" | "pc">("consoles");
+  const [win, setWin] = useState<"24h" | "7d">("24h");
   const [rows, setRows] = useState<SaleRow[]>([]);
   const [page, setPage] = useState<HistoryPage | null>(null);
   const [stats, setStats] = useState<CardStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const winHours = WINDOWS.find((w) => w.key === win)!.hours;
+
   useEffect(() => {
     let alive = true;
     setLoading(true);
+    setError(null);
+    const from = Math.floor(Date.now() / 1000) - winHours * 3600;
     Promise.all([
-      fetchCardHistory(cardId, { page_size: 20, sort: "time_desc" }),
-      fetchCardStats(cardId),
+      fetchCardHistory(cardId, { platform: plat, date_from: from, page_size: 20, sort: "time_desc" }),
+      fetchCardStats(cardId, { platform: plat, date_from: from }),
     ]).then(([h, s]) => {
       if (!alive) return;
-      if (h.ok) { setRows(h.data.items); setPage(h.data); } else { setError(h.error); setRows([]); }
-      if (s.ok) setStats(s.data);
+      if (h.ok) { setRows(h.data.items); setPage(h.data); } else { setError(h.error); setRows([]); setPage(null); }
+      setStats(s.ok ? s.data : null);
       setLoading(false);
     });
     return () => { alive = false; };
-  }, [cardId]);
+  }, [cardId, plat, win, winHours]);
 
   async function loadMore() {
     if (!page?.has_more || loading) return;
     setLoading(true);
-    const r = await fetchCardHistory(cardId, { page_size: 20, cursor: page.next_cursor, sort: "time_desc" });
+    const from = Math.floor(Date.now() / 1000) - winHours * 3600;
+    const r = await fetchCardHistory(cardId, { platform: plat, date_from: from, page_size: 20, cursor: page.next_cursor, sort: "time_desc" });
     if (!r.ok) setError(r.error);
     else { setRows((p) => [...p, ...r.data.items]); setPage(r.data); }
     setLoading(false);
@@ -141,13 +159,38 @@ export function AuctionHistoryPanel({ cardId }: { cardId: number | string }) {
     hof?.with_hof?.avg_price != null && hof?.without_hof?.avg_price
       ? Math.round(((hof.with_hof.avg_price - hof.without_hof.avg_price) / hof.without_hof.avg_price) * 100)
       : null;
+  const winLabel = WINDOWS.find((w) => w.key === win)!.label;
 
   return (
     <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <span className="text-muted">端</span>
+        {PLAT_TABS.map((t) => (
+          <button key={t.key} onClick={() => setPlat(t.key)}
+            className={`rounded-md border px-2.5 py-0.5 font-bold transition ${
+              plat === t.key
+                ? t.key === "pc"
+                  ? "border-sky-400 bg-sky-400/15 text-sky-300"
+                  : "border-gain bg-gain/15 text-gain"
+                : "border-court-600 text-slate-400 hover:text-ink"
+            }`}>
+            {t.label}
+          </button>
+        ))}
+        <span className="ml-3 text-muted">时间</span>
+        {WINDOWS.map((w) => (
+          <button key={w.key} onClick={() => setWin(w.key)}
+            className={`rounded-md border px-2 py-0.5 ${win === w.key ? "border-accent bg-accent/15 text-accent" : "border-court-600 text-slate-400"}`}>
+            {w.label}
+          </button>
+        ))}
+        <span className="ml-auto text-[11px] text-slate-500">{loading ? "加载中…" : `${winLabel} · ${plat === "pc" ? "PC 端" : "主机端"}`}</span>
+      </div>
+
       {stats && stats.total.sales > 0 ? (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
-            { label: "成交笔数", value: fmtNum(stats.total.sales) },
+            { label: `${winLabel}成交`, value: fmtNum(stats.total.sales) },
             { label: "最近成交", value: soldAgo(stats.total.last_sold_at) },
             {
               label: "均价",
@@ -188,7 +231,7 @@ export function AuctionHistoryPanel({ cardId }: { cardId: number | string }) {
                   <span className="text-slate-500">（同卡对照，跨卡不可直接比较）</span>
                 </>
               ) : (
-                <span className="text-slate-500">；暂无未带 HOF 的同卡成交，比例先不算</span>
+                <span className="text-slate-500">；本区间暂无未带 HOF 的同卡成交，比例先不算</span>
               )}
             </span>
           ) : null}
@@ -196,7 +239,7 @@ export function AuctionHistoryPanel({ cardId }: { cardId: number | string }) {
       )}
 
       <p className="text-[10px] leading-relaxed text-slate-500">
-        徽章档位：<span className="text-violet-300">名人堂</span> / <span className="text-amber-300">传奇</span> / <span className="text-yellow-300">黄金</span>。
+        徽章按档位显示：<span className="text-violet-300">名人堂</span> / <span className="text-amber-300">传奇</span> / <span className="text-yellow-300">黄金</span>。
         2KDB 只回徽章数字 id，能确定档位，不能确定具体是哪一枚徽章。
       </p>
 
@@ -206,7 +249,7 @@ export function AuctionHistoryPanel({ cardId }: { cardId: number | string }) {
         </div>
       ) : (
         <>
-          <SaleTable rows={rows} />
+          <SaleTable rows={rows} hidePlatform />
           {page?.has_more && (
             <button onClick={loadMore} disabled={loading}
               className="w-full rounded-lg border border-court-600 py-1.5 text-[11px] text-slate-400 transition hover:border-accent/50 hover:text-accent disabled:opacity-50">
@@ -214,7 +257,7 @@ export function AuctionHistoryPanel({ cardId }: { cardId: number | string }) {
             </button>
           )}
           {!loading && !rows.length && (
-            <p className="text-[11px] text-slate-500">这张卡还没有被采集到成交记录，补录会持续往回翻。</p>
+            <p className="text-[11px] text-slate-500">这个时间窗内还没有成交记录，可以切到「近 7 天」看更多。</p>
           )}
         </>
       )}

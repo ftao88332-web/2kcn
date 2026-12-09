@@ -55,7 +55,7 @@ export default {
       if (cardHistory) return handleCardHistory(Number(cardHistory[1]), url, env);
 
       const cardStats = path.match(/^\/api\/cards\/(\d+)\/stats$/);
-      if (cardStats) return handleCardStats(Number(cardStats[1]), env);
+      if (cardStats) return handleCardStats(Number(cardStats[1]), url, env);
 
       const badgeHistory = path.match(/^\/api\/badges\/(\d+)\/history$/);
       if (badgeHistory) return handleBadgeHistory(Number(badgeHistory[1]), url, env);

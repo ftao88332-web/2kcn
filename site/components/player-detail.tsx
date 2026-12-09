@@ -7,7 +7,6 @@ import PlayerNav, { type NavItem } from "@/components/player/player-nav";
 import PlayerAttributes from "@/components/player/player-attributes";
 import PlayerBadges from "@/components/player/player-badges";
 import { AnimationsGrid, DuoRow, EvoRow, Hotzones } from "@/components/detail-sections";
-import PricePanel from "@/components/price-panel";
 import { AuctionHistoryPanel } from "@/components/auction-history";
 
 /** 模块卡片外壳：统一标题、锚点与滚动留白（吸顶导航约 110px） */
@@ -52,7 +51,6 @@ export default function PlayerDetail({ card }: { card: IndexCard }) {
     { id: "animations", label: "动作包", en: "Animations", disabled: !hasAnim },
     { id: "hotzones", label: "热区", en: "Hot Zones", disabled: !hasHz },
     { id: "history", label: "成交历史", en: "History" },
-    { id: "market", label: "行情", en: "Market" },
   ];
 
   return (
@@ -127,9 +125,6 @@ export default function PlayerDetail({ card }: { card: IndexCard }) {
         <AuctionHistoryPanel cardId={card.id} />
       </Block>
 
-      <Block id="market" title="市场行情" en="Market" extra="主机 / PC 分开采集">
-        <PricePanel cardId={card.id} />
-      </Block>
     </div>
   );
 }

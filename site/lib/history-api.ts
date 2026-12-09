@@ -144,8 +144,15 @@ export function fetchCardHistory(
   return getJson<HistoryPage>(`/api/cards/${cardId}/history?${qs(q)}`);
 }
 
-export function fetchCardStats(cardId: number | string): Promise<Result<CardStats>> {
-  return getJson<CardStats>(`/api/cards/${cardId}/stats`);
+export function fetchCardStats(
+  cardId: number | string,
+  q: { platform?: "pc" | "consoles" | ""; date_from?: number | null } = {}
+): Promise<Result<CardStats>> {
+  const sp = new URLSearchParams();
+  if (q.platform) sp.set("platform", q.platform);
+  if (q.date_from) sp.set("from", String(q.date_from));
+  const tail = sp.toString();
+  return getJson<CardStats>(`/api/cards/${cardId}/stats${tail ? `?${tail}` : ""}`);
 }
 
 export function fetchSummary(platform?: "pc" | "consoles"): Promise<Result<Summary>> {
