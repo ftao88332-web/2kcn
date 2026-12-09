@@ -18,6 +18,7 @@ import { corsHeaders, guardIngest, json, type Env } from "./auth";
 import { handleIngest, handleStateGet, handleStatePut } from "./ingest";
 import { handleBadgeHistory, handleCardHistory, handleHistory } from "./history";
 import { handleCardStats, handleSummary } from "./stats";
+import { handleExport } from "./export";
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -42,6 +43,7 @@ export default {
         if (path === "/internal/ingest" && req.method === "POST") return handleIngest(req, env);
         if (path === "/internal/state" && req.method === "GET") return handleStateGet(url, env);
         if (path === "/internal/state" && req.method === "POST") return handleStatePut(req, env);
+        if (path === "/internal/export" && req.method === "GET") return handleExport(url, env);
         return json({ ok: false, error: "not found" }, 404);
       }
 

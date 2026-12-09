@@ -1,0 +1,39 @@
+name: history-backup
+
+# 每周把 D1 里的成交全量导出成 NDJSON.gz，留 90 天制品。
+# 只使用采集专用令牌（HISTORY_TOKEN），不引入 Cloudflare 管理凭证。
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ftao88332-web/2kcn
+          path: src
+          sparse-checkout: |
+            scraper
+          sparse-checkout-cone-mode: false
+          filter: blob:none
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 导出全量成交
+        env:
+          HISTORY_API: ${{ secrets.HISTORY_API }}
+          HISTORY_TOKEN: ${{ secrets.HISTORY_TOKEN }}
+        run: python -m scraper.history_export --out "$RUNNER_TEMP/auction_sales.ndjson.gz"
+        working-directory: src
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: auction-sales-${{ github.run_number }}
+          path: ${{ runner.temp }}/auction_sales.ndjson.gz
+          retention-days: 90
