@@ -1,0 +1,53 @@
+name: history-backfill
+
+# 历史成交深度补录：手动触发，低频长跑，断点续传（游标存在 D1 的 collector_state）。
+# 与每分钟价格采样完全分离，不占用 prices-fast 的时间片。
+on:
+  workflow_dispatch:
+    inputs:
+      pages:
+        description: "每个池最多翻多少页（每页 60 条）"
+        required: false
+        default: "200"
+      platform:
+        description: "pc | consoles | both"
+        required: false
+        default: "both"
+      interval:
+        description: "每页最小间隔秒数（不低于 1.5）"
+        required: false
+        default: "1.7"
+
+concurrency:
+  group: history-backfill
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ftao88332-web/2kcn
+          path: src
+          sparse-checkout: |
+            scraper
+          sparse-checkout-cone-mode: false
+          filter: blob:none
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 深度翻页补录
+        env:
+          HISTORY_API: ${{ secrets.HISTORY_API }}
+          HISTORY_TOKEN: ${{ secrets.HISTORY_TOKEN }}
+        run: >-
+          python -m scraper.history_collect
+          --mode backfill
+          --pages ${{ github.event.inputs.pages || '200' }}
+          --platform ${{ github.event.inputs.platform || 'both' }}
+          --interval ${{ github.event.inputs.interval || '1.7' }}
+        working-directory: src

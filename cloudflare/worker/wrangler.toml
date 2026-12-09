@@ -1,0 +1,20 @@
+name = "2kcardlab-history"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# 自定义域名，前端直接打 https://api.2kcardlab.top
+routes = [
+  { pattern = "api.2kcardlab.top", custom_domain = true }
+]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "2kcardlab-history"
+database_id = "8578fc05-e828-4a00-84be-8377d134045e"
+migrations_dir = "../migrations"
+
+[vars]
+ALLOWED_ORIGIN = "https://2kcardlab.top"
+
+# INGEST_TOKEN 不放明文：用 npx wrangler secret put INGEST_TOKEN

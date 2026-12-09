@@ -55,3 +55,30 @@ jobs:
       - name: 发布行情文件
         run: python scripts/publish_prices.py
         working-directory: src
+
+  # 成交历史增量：独立 job，价格采样失败也照跑；失败不影响行情发布
+  history:
+    needs: sample
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ftao88332-web/2kcn
+          path: src
+          sparse-checkout: |
+            scraper
+          sparse-checkout-cone-mode: false
+          filter: blob:none
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 增量抓取成交历史
+        env:
+          HISTORY_API: ${{ secrets.HISTORY_API }}
+          HISTORY_TOKEN: ${{ secrets.HISTORY_TOKEN }}
+        run: python -m scraper.history_collect --mode incremental --pages 8 --interval 1.7
+        working-directory: src

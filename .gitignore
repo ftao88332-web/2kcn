@@ -29,3 +29,9 @@ check-*.png
 
 # 本地构建/截图临时目录
 .tmp/
+
+# Cloudflare 本地密钥
+*.dev.vars
+.dev.vars
+.wrangler/
+
