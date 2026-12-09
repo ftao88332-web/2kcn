@@ -183,3 +183,19 @@ export function badgeLabel(r: Pick<SaleRow, "badge_count" | "hof_count" | "legen
   if (r.gold_count) parts.push(`${r.gold_count} GLD`);
   return parts.length ? parts.join(" · ") : `${r.badge_count} 枚`;
 }
+
+export type BadgeTier = { key: "hof" | "legend" | "gold" | "unknown"; label: string; count: number; cls: string };
+
+/** 徽章档位明细：源接口只回数字 id，不告诉具体是哪一枚徽章、也不回名称 */
+export function badgeTiers(
+  r: Pick<SaleRow, "badge_count" | "hof_count" | "legend_count" | "gold_count">,
+): BadgeTier[] {
+  const known = (r.hof_count ?? 0) + (r.legend_count ?? 0) + (r.gold_count ?? 0);
+  const unknown = Math.max(0, (r.badge_count ?? 0) - known);
+  const out: BadgeTier[] = [];
+  if (r.hof_count) out.push({ key: "hof", label: "名人堂", count: r.hof_count, cls: "text-violet-300" });
+  if (r.legend_count) out.push({ key: "legend", label: "传奇", count: r.legend_count, cls: "text-amber-300" });
+  if (r.gold_count) out.push({ key: "gold", label: "黄金", count: r.gold_count, cls: "text-yellow-300" });
+  if (unknown) out.push({ key: "unknown", label: "未识别档", count: unknown, cls: "text-slate-500" });
+  return out;
+}

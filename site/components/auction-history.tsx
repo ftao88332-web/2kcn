@@ -12,7 +12,7 @@ import Link from "next/link";
 import { fmtMt, fmtNum } from "@/lib/core";
 import { rarity } from "@/lib/i18n";
 import {
-  badgeLabel, fetchCardHistory, fetchCardStats,
+  badgeTiers, fetchCardHistory, fetchCardStats,
   soldAgo, soldAt, type CardStats, type HistoryPage, type SaleRow,
 } from "@/lib/history-api";
 import cardIds from "@/data/card_ids.json";
@@ -78,7 +78,16 @@ function SaleTable({ rows, showPlayer, showPool }: {
                   {r.buyout_value ? fmtMt(r.buyout_value) : "—"}
                 </td>
                 <td className="py-2 pr-3 text-right text-xs text-muted">{fmtNum(r.bid_count)}</td>
-                <td className="whitespace-nowrap py-2 pr-3 text-right text-[11px] text-muted">{badgeLabel(r)}</td>
+                <td className="whitespace-nowrap py-2 pr-3 text-right text-[11px]">
+                  {badgeTiers(r).length
+                    ? badgeTiers(r).map((t) => (
+                        <span key={t.key} className={`mr-1.5 inline-flex items-baseline gap-0.5 ${t.cls}`}>
+                          <span className="font-bold">{t.count}</span>
+                          <span className="text-[10px]">{t.label}</span>
+                        </span>
+                      ))
+                    : <span className="text-muted">—</span>}
+                </td>
                 <td className="whitespace-nowrap py-2 pr-3 text-right text-[11px] text-muted">{platName(r.platform)}</td>
                 <td className="whitespace-nowrap py-2 text-right font-mono text-[10px] text-slate-500" title={`${r.source_pool} / ${r.sale_id}`}>
                   {r.sale_id.length > 12 ? `${r.sale_id.slice(0, 6)}…${r.sale_id.slice(-4)}` : r.sale_id}
@@ -185,6 +194,11 @@ export function AuctionHistoryPanel({ cardId }: { cardId: number | string }) {
           ) : null}
         </div>
       )}
+
+      <p className="text-[10px] leading-relaxed text-slate-500">
+        徽章档位：<span className="text-violet-300">名人堂</span> / <span className="text-amber-300">传奇</span> / <span className="text-yellow-300">黄金</span>。
+        2KDB 只回徽章数字 id，能确定档位，不能确定具体是哪一枚徽章。
+      </p>
 
       {error ? (
         <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-3 text-[11px] text-amber-200/90">

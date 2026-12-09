@@ -5,8 +5,6 @@ import { PLATFORMS, PriceEntry, fmtMt, fmtNum, relativeBy } from "@/lib/core";
 import { useHist, useLive, usePrices } from "@/lib/use-prices";
 import BadgeCount from "@/components/badge-count";
 
-const platName = (p?: string) => (p === "pc" ? "PC" : "主机");
-
 /** 1 天 / 7 天走自建历史（真实时间戳）；2KDB 是官方采样点（无时间戳，约 7 小时） */
 const WINDOWS = [
   { key: "1d", label: "1 天" },
@@ -49,13 +47,14 @@ function Spark({ pts, color }: { pts: number[]; color: string }) {
   );
 }
 
-/** 详情页「拍卖行 & 成交历史」面板：1 天 / 7 天自建区间 + 每分钟刷新的最新价 */
+/** 详情页「行情」面板：主机 / PC 两个按钮分开查看，区间 1 天 / 7 天自建 + 每分钟刷新最新价 */
 export default function PricePanel({ cardId }: { cardId: number | string }) {
   const { doc, loading } = usePrices();
   const { doc: live } = useLive();
   const { doc: hist } = useHist();
   const entry: PriceEntry | undefined = doc?.cards?.[String(cardId)];
   const [win, setWin] = useState<WinKey>("1d");
+  const [plat, setPlat] = useState<"co" | "pc">("co");
 
   if (loading) return <div className="h-28 animate-pulse rounded-lg bg-court-700/60" />;
   if (!entry || (entry.co == null && entry.pc == null && entry.a == null)) {
@@ -90,7 +89,20 @@ export default function PricePanel({ cardId }: { cardId: number | string }) {
   return (
     <div>
       <div className="mb-2 flex flex-wrap items-center gap-1.5 text-xs">
-        <span className="text-muted">区间</span>
+        <span className="text-muted">端</span>
+        {PLATFORMS.map((p) => (
+          <button key={p.key} onClick={() => setPlat(p.key as "co" | "pc")}
+            className={`rounded-md border px-2.5 py-0.5 font-bold transition ${
+              plat === p.key
+                ? p.key === "pc"
+                  ? "border-sky-400 bg-sky-400/15 text-sky-300"
+                  : "border-gain bg-gain/15 text-gain"
+                : "border-court-600 text-slate-400 hover:text-ink"
+            }`}>
+            {p.key === "pc" ? "PC 端" : "主机端"}
+          </button>
+        ))}
+        <span className="ml-3 text-muted">区间</span>
         {WINDOWS.map((w) => (
           <button key={w.key} onClick={() => setWin(w.key)}
             className={`rounded-md border px-2 py-0.5 ${win === w.key ? "border-accent bg-accent/15 text-accent" : "border-court-600 text-slate-400"}`}>
@@ -108,45 +120,44 @@ export default function PricePanel({ cardId }: { cardId: number | string }) {
         </p>
       )}
 
-      {/* 两个价格池并列：主机 / PC */}
-      <div className="grid gap-2.5 sm:grid-cols-2">
-        {PLATFORMS.map((p) => {
-          const key = p.key;
-          const price = newest(key);
-          const n = counts[key];
-          const pts = series(key);
-          const chg = change(pts);
-          return (
-            <div key={key} className="rounded-lg border border-court-600 bg-court-900/50 p-3">
-              <div className="flex items-baseline justify-between">
-                <p className="text-xs font-bold text-ink">
-                  {p.label}
-                  <span className="ml-1.5 text-[10px] font-normal text-muted">{p.hint}</span>
-                </p>
-                <p className="text-[10px] text-muted">{n == null ? "笔数未知" : `${fmtNum(n)} 笔`}</p>
-              </div>
-              <div className="mt-1 flex items-baseline gap-2">
-                <p className="text-2xl font-black tracking-tight" style={{ color: COLOR[key] }}>{fmtMt(price)}</p>
-                {chg && (
-                  <span className={`text-xs font-bold ${chg.up ? "text-gain" : "text-rose-400"}`}>
-                    {chg.up ? "▲" : "▼"} {Math.abs(chg.pct).toFixed(1)}%
-                  </span>
-                )}
-              </div>
-              {pts.length > 1 ? (
-                <Spark pts={pts} color={COLOR[key]} />
-              ) : (
-                <div className="mt-2 grid h-14 place-items-center rounded bg-court-800/60 text-[11px] text-slate-500">
-                  该区间暂无点位
-                </div>
-              )}
-              {win === "src" && (
-                <p className="mt-1 text-[10px] text-slate-500">2KDB 官方采样 · {pts.length} 点 · 无时间戳</p>
+      {/* 单端查看：按钮切主机 / PC，只渲染当前选中的价格池 */}
+      {(() => {
+        const p = PLATFORMS.find((x) => x.key === plat)!;
+        const key = p.key;
+        const price = newest(key);
+        const n = counts[key];
+        const pts = series(key);
+        const chg = change(pts);
+        return (
+          <div className={`rounded-lg border p-3 ${key === "pc" ? "border-sky-400/40 bg-sky-400/5" : "border-gain/40 bg-gain/5"}`}>
+            <div className="flex items-baseline justify-between">
+              <p className="text-xs font-bold text-ink">
+                {p.label}
+                <span className="ml-1.5 text-[10px] font-normal text-muted">{p.hint}</span>
+              </p>
+              <p className="text-[10px] text-muted">{n == null ? "笔数未知" : `${fmtNum(n)} 笔成交`}</p>
+            </div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <p className="text-2xl font-black tracking-tight" style={{ color: COLOR[key] }}>{fmtMt(price)}</p>
+              {chg && (
+                <span className={`text-xs font-bold ${chg.up ? "text-gain" : "text-rose-400"}`}>
+                  {chg.up ? "▲" : "▼"} {Math.abs(chg.pct).toFixed(1)}%
+                </span>
               )}
             </div>
-          );
-        })}
-      </div>
+            {pts.length > 1 ? (
+              <Spark pts={pts} color={COLOR[key]} />
+            ) : (
+              <div className="mt-2 grid h-14 place-items-center rounded bg-court-800/60 text-[11px] text-slate-500">
+                该区间暂无点位
+              </div>
+            )}
+            {win === "src" && (
+              <p className="mt-1 text-[10px] text-slate-500">2KDB 官方采样 · {pts.length} 点 · 无时间戳</p>
+            )}
+          </div>
+        );
+      })()}
 
       <div className="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[11px] text-muted">
         <span>两池综合 <b className="text-ink/90">{fmtMt(entry.a)}</b></span>
@@ -156,25 +167,23 @@ export default function PricePanel({ cardId }: { cardId: number | string }) {
         <span>更新于 {relativeBy(updated)}</span>
       </div>
 
-      {/* 成交记录表：徽章列 = 这张卡当时加了多少枚徽章 */}
-      {entry.sales.length > 0 && (
+      {/* 成交记录表：只显示当前选中的端，徽章列 = 这张卡当时加了多少枚徽章 */}
+      {entry.sales.filter((s) => s.p === plat).length > 0 && (
         <table className="mt-4 w-full text-sm">
           <thead>
             <tr className="border-b border-court-600 text-left text-[10px] uppercase tracking-wider text-muted">
               <th className="py-2 font-medium">成交价</th>
               <th className="py-2 text-right font-medium">徽章</th>
               <th className="py-2 text-right font-medium">一口价</th>
-              <th className="py-2 text-right font-medium">端</th>
               <th className="py-2 text-right font-medium">时间</th>
             </tr>
           </thead>
           <tbody className="text-[13px]">
-            {entry.sales.slice(0, 6).map((s, i) => (
+            {entry.sales.filter((s) => s.p === plat).slice(0, 6).map((s, i) => (
               <tr key={i} className="border-b border-court-600/50 transition-colors even:bg-court-700/30 hover:bg-court-700/60">
                 <td className="py-2 font-medium text-gain">{s.b.toLocaleString("en-US")}</td>
                 <td className="py-2 text-right"><BadgeCount n={s.bd} /></td>
                 <td className="py-2 text-right text-muted">{s.o ? s.o.toLocaleString("en-US") : "-"}</td>
-                <td className="py-2 text-right text-[11px] text-muted">{platName(s.p)}</td>
                 <td className="py-2 text-right text-muted">{relativeBy(s.t)}<span className="ml-1.5 text-[10px] opacity-70">{s.t.slice(11)}</span></td>
               </tr>
             ))}
