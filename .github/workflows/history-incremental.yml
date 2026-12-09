@@ -1,0 +1,46 @@
+name: history-incremental
+
+# 成交历史增量：独立 workflow，与行情采样完全分开，互不占用时间片。
+# 每次从各池表头往前翻，撞到上次记录的最新成交 id 就停，只写真正的新成交。
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      pages:
+        description: "每个池最多翻多少页"
+        required: false
+        default: "6"
+
+concurrency:
+  group: history-incremental
+  cancel-in-progress: false
+
+jobs:
+  incremental:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ftao88332-web/2kcn
+          path: src
+          sparse-checkout: |
+            scraper
+          sparse-checkout-cone-mode: false
+          filter: blob:none
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 增量抓取
+        env:
+          HISTORY_API: ${{ secrets.HISTORY_API }}
+          HISTORY_TOKEN: ${{ secrets.HISTORY_TOKEN }}
+        run: >-
+          python -m scraper.history_collect
+          --mode incremental
+          --pages ${{ github.event.inputs.pages || '6' }}
+          --interval 1.7
+        working-directory: src
