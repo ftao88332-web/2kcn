@@ -22,7 +22,7 @@ import { handleCardStats, handleSummary } from "./stats";
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
-    const cors = corsHeaders(env);
+    const cors = corsHeaders(env, req.headers.get("origin"));
 
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
 

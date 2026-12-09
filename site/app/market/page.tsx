@@ -9,6 +9,7 @@ import Link from "next/link";
 import MarketBoard from "@/components/market-board";
 import RecentSales from "@/components/recent-sales";
 import { AuctionBoard } from "@/components/auction-house";
+import { AuctionHistoryBoard } from "@/components/auction-history";
 
 const ALL = cards as unknown as IndexCard[];
 
@@ -77,6 +78,8 @@ export default function MarketPage() {
   return (
     <div className="space-y-6">
       <AuctionBoard limit={40} />
+
+      <AuctionHistoryBoard initialLimit={30} />
 
       <div className="border-t border-court-600 pt-5">
         <h1 className="text-xl font-bold text-white">市场总览</h1>

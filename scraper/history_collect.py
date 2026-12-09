@@ -61,13 +61,18 @@ def run_incremental(api: str, token: str, pool: str, pages: int, limit: int,
         if newest_id is None:
             newest_id = str(sales[0].get("id"))
 
-        # 命中上次的最新 id，说明这一页以及更早的都是老数据
-        if head_marker and any(str(s.get("id")) == head_marker for s in sales):
-            _log(event="incremental_reached_marker", page=i + 1, marker=head_marker)
-            break
+        # 命中上次的最新 id：这一页里它之前的部分才是新的，之后的都是老数据
+        hit = False
+        new_slice = sales
+        if head_marker:
+            idx = next((k for k, s in enumerate(sales) if str(s.get("id")) == head_marker), None)
+            if idx is not None:
+                hit = True
+                new_slice = sales[:idx]
+                _log(event="incremental_hit_marker", page=i + 1, marker=head_marker, fresh=len(new_slice))
 
         records = []
-        for s in sales:
+        for s in new_slice:
             rec, why = normalize(s, pool)
             if rec:
                 records.append(rec)
@@ -80,6 +85,9 @@ def run_incremental(api: str, token: str, pool: str, pages: int, limit: int,
             for k in totals:
                 if k in res:
                     totals[k] += res[k]
+
+        if hit:
+            break
 
         cursor = nxt
         if not nxt:

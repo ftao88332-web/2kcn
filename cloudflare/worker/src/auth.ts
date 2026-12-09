@@ -34,9 +34,15 @@ export function platformOfSaleId(saleId: string): "pc" | "consoles" | null {
   return null;
 }
 
-export function corsHeaders(env: Env): Record<string, string> {
-  const origin = (env.ALLOWED_ORIGIN || "").trim();
-  if (!origin) return {};
+export function corsHeaders(env: Env, requestOrigin?: string | null): Record<string, string> {
+  const list = (env.ALLOWED_ORIGIN || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (!list.length) return {};
+
+  // 只回显白名单内的来源：多域名（线上 + 本地开发）都能用，且不会放开给任意站点
+  const origin = requestOrigin && list.includes(requestOrigin) ? requestOrigin : list[0];
   return {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": "GET,POST,OPTIONS",

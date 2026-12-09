@@ -15,6 +15,6 @@ database_id = "8578fc05-e828-4a00-84be-8377d134045e"
 migrations_dir = "../migrations"
 
 [vars]
-ALLOWED_ORIGIN = "https://2kcardlab.top"
+ALLOWED_ORIGIN = "https://2kcardlab.top,https://www.2kcardlab.top,http://localhost:3000,http://127.0.0.1:3000"
 
 # INGEST_TOKEN 不放明文：用 npx wrangler secret put INGEST_TOKEN
