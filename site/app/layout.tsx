@@ -33,7 +33,6 @@ export const metadata: Metadata = {
 const NAV = [
   { href: "/", label: "首页" },
   { href: "/cards/", label: "球员卡" },
-  { href: "/market/", label: "市场" },
   { href: "/rankings/", label: "我的排名" },
   { href: "/compare/", label: "球员比较" },
   { href: "/lineup/", label: "阵容构建" },
@@ -73,8 +72,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <Link href="/compare/" className="text-slate-400 hover:text-accent">球员比较</Link>
             <span className="mx-2 text-slate-600">·</span>
             <Link href="/lineup/" className="text-slate-400 hover:text-accent">我的阵容</Link>
-            <span className="mx-2 text-slate-600">·</span>
-            <Link href="/market/" className="text-slate-400 hover:text-accent">市场行情</Link>
           </p>
           <p className="mx-auto max-w-3xl px-4 text-left text-[11px] leading-5 text-slate-500">
             版权免责声明： 本站为 NBA2K 爱好者自制图鉴站点，完全非商用，不提供任何付费、广告、交易服务。页面中出现的卡牌原画、球员肖像、游戏素材、NBA 及 2K 相关商标，版权归属 Take-Two、NBA 以及对应权利人所有。 素材仅用于玩家查阅、交流参考，无任何侵权意图。如版权方认为本站内容侵害您的权益，请联系

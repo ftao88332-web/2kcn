@@ -51,9 +51,9 @@ export default function MarketTicker() {
             </span>
           );
         })}
-        <Link href="/market/" className="ml-auto shrink-0 text-slate-500 hover:text-accent">
-          快照 {relativeBy(ts)} · 行情 →
-        </Link>
+        <span className="ml-auto shrink-0 text-slate-500">
+          快照 {relativeBy(ts)}
+        </span>
       </div>
     </section>
   );

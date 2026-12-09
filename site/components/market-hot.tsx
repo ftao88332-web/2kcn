@@ -42,7 +42,6 @@ export default function MarketHot() {
       <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="text-xl font-black text-white">市场热门卡片</h2>
         <span className="text-[11px] text-slate-500">两个价格池里成交最活跃的卡 · 均价与笔数来自真实成交</span>
-        <Link href="/market/" className="ml-auto text-xs text-accent hover:underline">全部行情 →</Link>
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
         {rows.map(({ a, plat, card }) => {
