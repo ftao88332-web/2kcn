@@ -304,10 +304,10 @@ def main() -> int:
     p.add_argument("--base", choices=["remote", "local", "none"], default="remote",
                    help="从线上 gh-pages 读回旧行情作为基线（默认 remote）")
     p.add_argument("--sales-limit", type=int, default=20, help="每个价格池拉多少条最近成交")
-    p.add_argument("--listings", dest="listings", action="store_true", default=True,
-                   help="同时采集真实在售挂单 → listings.json（默认开）")
+    p.add_argument("--listings", dest="listings", action="store_true", default=False,
+                   help="同时采集真实在售挂单 → listings.json（默认关：站点已不再展示挂单）")
     p.add_argument("--no-listings", dest="listings", action="store_false",
-                   help="跳过挂单采集（全库任务用）")
+                   help="跳过挂单采集（默认即关，保留此开关兼容旧命令）")
     p.set_defaults(func=cmd_market)
 
     args = ap.parse_args()

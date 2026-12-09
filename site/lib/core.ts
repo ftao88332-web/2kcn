@@ -116,38 +116,6 @@ export type PricesDoc = {
   activePc?: ActiveCard[];     // PC 榜
 };
 
-/** 一条真实在售挂单（listings.json），字段全部来自 2KDB 拍卖接口，无派生价格 */
-export type Listing = {
-  id: string;          // 挂单唯一 ID
-  c: number;           // 卡 relationId
-  n: string | null;    // 球员名
-  ov: number | null;   // 总评
-  tier: number | null; // 卡种
-  th: string | null;   // 系列
-  p: string;           // consoles / pc
-  b: number | null;    // 当前出价
-  nb: number | null;   // 竞标数
-  o: number | null;    // 一口价（0 = 无）
-  bd: number;          // 徽章数
-  e: string;           // 结束时间
-  f: string;           // 本站首次采集到
-  l: string;           // 最后一次采集到
-};
-
-export type ListingsScan = {
-  status: "ok" | "partial" | "failed";
-  lastOkAt: string | null;
-  lastAttemptAt: string | null;
-  platforms: Record<string, string>;
-};
-
-export type ListingsDoc = {
-  ts: string | null;
-  serverNow: string | null;
-  scan: ListingsScan;
-  items: Listing[];
-};
-
 export const BASE = process.env.NEXT_PUBLIC_BASE_PATH || "";
 
 export function withBase(path: string | null | undefined): string {

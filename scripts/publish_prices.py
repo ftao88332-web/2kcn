@@ -124,7 +124,7 @@ def main() -> int:
         print("缺少 GITHUB_TOKEN / PRICES_REPO", file=sys.stderr)
         return 1
     ok = True
-    for name in ("prices", "live", "hist", "listings"):
+    for name in ("prices", "live", "hist"):
         ok = publish(name, token, repo) and ok
     return 0 if ok else 1
 

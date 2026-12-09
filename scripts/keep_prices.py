@@ -1,10 +1,10 @@
-"""构建前把线上更新的行情快照留下来。
+﻿"""构建前把线上更新的行情快照留下来。
 
 整站发布是 `git push --force` 到 gh-pages，会用仓库里的 data/*.json 覆盖线上；
 而 prices-fast / prices-full 工作流直接写 gh-pages，不进 main。
 所以在构建前逐个比 ts：线上更新就用线上的，否则保留仓库里的。
 
-覆盖四个文件：prices（全量快照）/ live（1 分钟池）/ hist（区间点位）/ listings（在售挂单）。
+覆盖三个文件：prices（全量快照）/ live（1 分钟池）/ hist（区间点位）。
 
 用法：`python scripts/keep_prices.py`（取不到线上数据时安静跳过，不影响发布）
 """
@@ -13,7 +13,7 @@ import os
 import time
 import urllib.request
 
-NAMES = ("prices", "live", "hist", "listings")
+NAMES = ("prices", "live", "hist")
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                     "site", "public", "data")
 
