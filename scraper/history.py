@@ -277,17 +277,21 @@ def _call(method: str, url: str, token: str = "", body: dict | None = None,
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return json.loads(resp.read())
         except urllib.error.HTTPError as exc:
-            last_err = f"HTTP {exc.code}"
+            try:
+                snippet = exc.read()[:300].decode("utf-8", "ignore").strip()
+            except Exception:  # 读不到 body 也不影响重试
+                snippet = ""
+            last_err = f"HTTP {exc.code}" + (f" {snippet[:160]}" if snippet else "")
             if exc.code == 429 or exc.code in RETRY_STATUS:
                 if attempt == attempts:
                     break
                 wait = _wait_for(attempt, exc.headers.get("Retry-After") if exc.headers else None)
                 _log_event(event="http_retry", url=url.split("?")[0], status=exc.code,
-                           attempt=attempt, wait=round(wait, 1))
+                           attempt=attempt, wait=round(wait, 1),
+                           detail=snippet[:200] if snippet else None)
                 time.sleep(wait)
                 continue
-            detail = exc.read()[:300].decode("utf-8", "ignore")
-            raise WorkerError(f"{method} {url.split('?')[0]} → HTTP {exc.code} {detail}") from exc
+            raise WorkerError(f"{method} {url.split('?')[0]} → HTTP {exc.code} {snippet}") from exc
         except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as exc:
             last_err = f"{type(exc).__name__}: {exc}"
             if attempt == attempts:
