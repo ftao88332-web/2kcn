@@ -123,19 +123,37 @@ GitHub 自带的 cron 留着当兜底，重复触发无副作用（`concurrency`
 原「在售挂单」链路（`listings.json` / `scraper/listings.py` / `--listings`）已整体删除：站点不再有挂单页，代码里也没有挂单采集入口。
 
 ```
-GitHub Actions ── scraper.history_collect ──► Cloudflare Worker ──► D1
-   prices-fast.yml 里的 history job（每 6 分钟增量）
-   history-backfill.yml（手动，深度翻页，断点续传）
+外部 15 分钟 dispatch ─► prices.yml（收尾时 gh api 转发）─► history-incremental.yml（pc / consoles 各一个 job）
+                                                              │
+                          scraper.history_collect ──► Cloudflare Worker ──► D1
+   history-backfill.yml（手动：window 按时间窗补录 / backfill 往更早深挖）
    history-backup.yml（每周导出 NDJSON.gz 制品，留 90 天）
 ```
 
 - 写入：`POST /internal/ingest`（Bearer `INGEST_TOKEN`，仅存放在 Actions Secret 与本地 `.dev.vars`）
-- 查询：`GET /api/history`、`/api/summary`、`/api/cards/{id}/history`、`/api/cards/{id}/stats`、`/api/badges/{id}/history`
+- 查询：`GET /api/history`、`/api/summary`、`/api/cards/{id}/history`、`/api/cards/{id}/stats`、`/api/badges/{id}/history`、`GET /api/health`
 - 备份：`GET /internal/export`（同一枚采集令牌，分页游标，不需要 Cloudflare 管理凭证）
 - 唯一键 `(source_pool, sale_id)`，`platform` 由「采集池 + id 前缀」双判，冲突或未知前缀**拒收**而不是静默归类
 - 徽章只存等级计数与原始 id：`hof / legend / gold / unknown`，映射版本 `2k27-v1`；
   青铜、白银档不在已验证集合里，落 `unknown`，不推测名称
-- 两种游标互不覆盖：`history-incremental` 只记「上次最新成交 id」，撞到就停；`history-backfill` 记深度游标，逐页推进
+
+### 采集机制（2026-12-11 重做）
+
+- **调度**：GitHub `schedule` 实测被节流到一天只跑 2~4 次，增量不再依赖 cron——由 `prices.yml` 每 15 分钟收尾时
+  `gh api` 转发一次 `workflow_dispatch`，`history-incremental.yml` 只保留 `23 */6` 的兜底 cron；两个池各一个 job，
+  并发锁是 `history-incremental-<pool>`，同池排队不重复跑。
+- **游标**：状态是 `{head_id, gaps[]}` 两阶段。先用 2 页扫表头找上次 `head_id`，**命中才推进**；没命中就把落点
+  当 gap 入队，下一轮从那里继续往旧翻。任一 gap 没补完、或写库失败 → `status=incomplete`，checkpoint 原样保留。
+  缺口全部补平后 head 才提到本次最新，下一轮只扫新增的几十条。
+- **重试**：`_get/_post` 统一走 `_call`：408/500/502/503/504/522/524 指数退避（2s 起，封顶 60s + 抖动），
+  429 按 `Retry-After` 等待，其余 4xx 立即失败；单批写库最终失败只记 `push_failed` 并计 failed，**不推进游标**。
+- **补录**：`python -m scraper.history_collect --mode window --from 2026-12-09T15:13:00+08:00 --to ...`，
+  一个时间窗一个状态位（`history-window|起-止`），按 `sale_id` 幂等，可中断续跑；与实时增量互不覆盖。
+- **可观测**：日志事件 `marker_found / marker_not_found / page_limit_reached / checkpoint_advanced /
+  incremental_incomplete / push_failed / window_covered`，在 Actions 日志里搜关键词即可定位；每次运行写
+  `collector_runs`（run_id / platform / 起止时间 / 抓取·写入·重复·失败数 / status）。
+- **前端**：详情页成交历史严格三态（加载中 / 暂无成交 / 失败并可重试），右上角「成交库同步至」取
+  `/api/health` 的 `last_sync`（D1 最后写库时间），不再拿 `prices.json` 的时间戳冒充。
 
 ## 边界
 

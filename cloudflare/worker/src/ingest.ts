@@ -244,6 +244,49 @@ export async function handleIngest(req: Request, env: Env): Promise<Response> {
   });
 }
 
+/** POST /internal/run —— 记录一次采集运行（起止时间 / 状态），不需要带成交数据 */
+export async function handleRunPut(req: Request, env: Env): Promise<Response> {
+  let body: Record<string, unknown>;
+  try { body = await req.json(); } catch { return json({ ok: false, error: "body 不是合法 JSON" }, 400); }
+
+  const runId = typeof body.run_id === "string" ? body.run_id.trim().slice(0, 120) : "";
+  if (!runId) return json({ ok: false, error: "缺 run_id" }, 400);
+  const platform = String(body.platform || "");
+  if (platform && !SOURCE_POOLS.includes(platform as SourcePool)) {
+    return json({ ok: false, error: "platform 非法" }, 400);
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  await env.DB.prepare(
+    `INSERT INTO collector_runs
+       (run_id, collector_name, platform, started_at, finished_at,
+        fetched_count, inserted_count, duplicate_count, failed_count, status, error_message)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?)
+     ON CONFLICT(run_id) DO UPDATE SET
+       finished_at = excluded.finished_at,
+       fetched_count = excluded.fetched_count,
+       inserted_count = excluded.inserted_count,
+       duplicate_count = excluded.duplicate_count,
+       failed_count = excluded.failed_count,
+       status = excluded.status,
+       error_message = excluded.error_message`
+  ).bind(
+    runId,
+    String(body.collector || "history"),
+    platform || "unknown",
+    int(body.started_at, now),
+    int(body.finished_at, now),
+    int(body.fetched),
+    int(body.inserted),
+    int(body.duplicates),
+    int(body.failed),
+    String(body.status || "ok").slice(0, 20),
+    typeof body.error === "string" ? body.error.slice(0, 500) : null
+  ).run();
+
+  return json({ ok: true });
+}
+
 /** GET /internal/state?collector=history-backfill&platform=pc */
 export async function handleStateGet(url: URL, env: Env): Promise<Response> {
   const collector = url.searchParams.get("collector") || "";

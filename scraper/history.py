@@ -231,24 +231,81 @@ def pull(fetcher: Fetcher, pool: str, pages: int = 1, cursor: dict | None = None
 
 # ---------- Worker 侧 ----------
 
+# 可重试的网关/服务端错误；其余 4xx 属于请求本身有问题，重试也没有意义
+RETRY_STATUS = {408, 500, 502, 503, 504, 522, 524}
+MAX_ATTEMPTS = 5
+BASE_WAIT = 2.0
+MAX_WAIT = 60.0
+
+
+class WorkerError(RuntimeError):
+    """Worker 调用在重试用尽后仍然失败。"""
+
+
+def _log_event(**kw) -> None:
+    print(json.dumps(kw, ensure_ascii=False), flush=True)
+
+
+def _wait_for(attempt: int, retry_after: str | None = None) -> float:
+    """第 attempt 次重试前等待多久：优先用 Retry-After，否则指数退避 + 抖动。"""
+    if retry_after:
+        try:
+            return min(MAX_WAIT, max(1.0, float(retry_after)))
+        except (TypeError, ValueError):
+            pass
+    return min(MAX_WAIT, BASE_WAIT * (2 ** (attempt - 1))) + random.uniform(0, 1.0)
+
+
+def _call(method: str, url: str, token: str = "", body: dict | None = None,
+          timeout: float = 30.0, attempts: int = MAX_ATTEMPTS) -> dict:
+    """带重试的 Worker 调用：429 按 Retry-After，5xx/超时指数退避。
+
+    成交写入是 INSERT OR IGNORE 幂等，所以「请求失败但服务端其实已落库」的
+    重放不会产生重复行，可以放心重试。
+    """
+    data = json.dumps(body).encode() if body is not None else None
+    headers = {"user-agent": "2kcn-history/0.2"}
+    if token:
+        headers["authorization"] = f"Bearer {token}"
+    if data is not None:
+        headers["content-type"] = "application/json"
+
+    last_err = "unknown"
+    for attempt in range(1, attempts + 1):
+        req = urllib.request.Request(url, data=data, method=method, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read())
+        except urllib.error.HTTPError as exc:
+            last_err = f"HTTP {exc.code}"
+            if exc.code == 429 or exc.code in RETRY_STATUS:
+                if attempt == attempts:
+                    break
+                wait = _wait_for(attempt, exc.headers.get("Retry-After") if exc.headers else None)
+                _log_event(event="http_retry", url=url.split("?")[0], status=exc.code,
+                           attempt=attempt, wait=round(wait, 1))
+                time.sleep(wait)
+                continue
+            detail = exc.read()[:300].decode("utf-8", "ignore")
+            raise WorkerError(f"{method} {url.split('?')[0]} → HTTP {exc.code} {detail}") from exc
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as exc:
+            last_err = f"{type(exc).__name__}: {exc}"
+            if attempt == attempts:
+                break
+            wait = _wait_for(attempt)
+            _log_event(event="http_retry", url=url.split("?")[0], status="network",
+                       attempt=attempt, wait=round(wait, 1), error=str(exc)[:160])
+            time.sleep(wait)
+
+    raise WorkerError(f"{method} {url.split('?')[0]} 重试 {attempts} 次仍失败：{last_err}")
+
+
 def _post(url: str, token: str, body: dict, timeout: float = 60.0) -> dict:
-    data = json.dumps(body).encode()
-    req = urllib.request.Request(url, data=data, method="POST", headers={
-        "content-type": "application/json",
-        "authorization": f"Bearer {token}",
-        "user-agent": "2kcn-history/0.1",
-    })
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read())
+    return _call("POST", url, token, body, timeout=timeout)
 
 
 def _get(url: str, token: str = "", timeout: float = 30.0) -> dict:
-    headers = {"user-agent": "2kcn-history/0.1"}
-    if token:
-        headers["authorization"] = f"Bearer {token}"
-    req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read())
+    return _call("GET", url, token, None, timeout=timeout)
 
 
 def push_batch(api: str, token: str, records: list[dict], *, collector: str,
@@ -283,6 +340,20 @@ def put_state(api: str, token: str, collector: str, platform: str,
         "status": status,
         "full_scan": full_scan,
     })
+
+
+def save_state(api: str, token: str, collector: str, platform: str,
+               cursor: dict, status: str = "ok") -> None:
+    """显式写入整份状态（cursor 一定要给全，靠它覆盖 pending，不依赖 COALESCE）。"""
+    put_state(api, token, collector, platform, cursor, status=status)
+
+
+def put_run(api: str, token: str, run: dict) -> None:
+    """记录一次运行（run_id / 起止时间 / 状态）。失败只记日志，不影响采集结果。"""
+    try:
+        _post(f"{api}/internal/run", token, run)
+    except Exception as exc:
+        _log_event(event="run_record_failed", run_id=run.get("run_id"), error=str(exc)[:200])
 
 
 def api_from_env() -> tuple[str, str]:

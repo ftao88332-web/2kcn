@@ -5,13 +5,16 @@
  * 只展示 D1 里逐笔追加的真实成交（只追加不删除，幂等去重）。
  * 详情页按「主机端 / PC 端」和「24 小时 / 7 天」独立切换。
  * 徽章只展示档位计数（名人堂 / 传奇 / 黄金 / 未识别），不伪造徽章名。
+ *
+ * 三态严格分开：加载中 / 暂无成交 / 请求失败（可重试），
+ * 并单独展示成交库的「数据同步至」，不拿 prices.json 的时间戳冒充。
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { fmtMt, fmtNum } from "@/lib/core";
 import { rarity } from "@/lib/i18n";
 import {
-  badgeTiers, fetchCardHistory, fetchCardStats,
+  badgeTiers, fetchCardHistory, fetchCardStats, fetchHealth,
   soldAgo, soldAt, type CardStats, type HistoryPage, type SaleRow,
 } from "@/lib/history-api";
 import cardIds from "@/data/card_ids.json";
@@ -96,9 +99,6 @@ function SaleTable({ rows, showPlayer, hidePlatform }: {
               </tr>
             );
           })}
-          {!rows.length && (
-            <tr><td colSpan={(showPlayer ? 7 : 6) - (hidePlatform ? 1 : 0)} className="px-3 py-6 text-center text-[12px] text-slate-500">没有符合条件的成交记录。</td></tr>
-          )}
         </tbody>
       </table>
     </div>
@@ -123,36 +123,67 @@ export function AuctionHistoryPanel({ cardId }: { cardId: number | string }) {
   const [page, setPage] = useState<HistoryPage | null>(null);
   const [stats, setStats] = useState<CardStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [more, setMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [syncAt, setSyncAt] = useState<number | null>(null);
+  const [reload, setReload] = useState(0);
 
   const winHours = WINDOWS.find((w) => w.key === win)!.hours;
 
   useEffect(() => {
     let alive = true;
+    const from = Math.floor(Date.now() / 1000) - winHours * 3600;
     setLoading(true);
     setError(null);
-    const from = Math.floor(Date.now() / 1000) - winHours * 3600;
+    setRows([]);
+    setPage(null);
     Promise.all([
       fetchCardHistory(cardId, { platform: plat, date_from: from, page_size: 20, sort: "time_desc" }),
       fetchCardStats(cardId, { platform: plat, date_from: from }),
-    ]).then(([h, s]) => {
-      if (!alive) return;
-      if (h.ok) { setRows(h.data.items); setPage(h.data); } else { setError(h.error); setRows([]); setPage(null); }
-      setStats(s.ok ? s.data : null);
-      setLoading(false);
-    });
+      fetchHealth(),
+    ])
+      .then(([h, s, health]) => {
+        if (!alive) return;
+        if (health.ok) setSyncAt(health.data.last_sync ?? null);
+        setStats(s.ok ? s.data : null);
+        if (h.ok) {
+          setRows(h.data.items);
+          setPage(h.data);
+          setError(null);
+        } else {
+          setRows([]);
+          setPage(null);
+          setError(h.error);   // 失败只走错误态，绝不落到"暂无成交"
+        }
+      })
+      .catch((err) => {
+        if (alive) setError(err instanceof Error ? err.message : "网络错误");
+      })
+      .finally(() => {
+        if (alive) setLoading(false);   // 无论成功失败都收尾，避免永远"加载中"
+      });
     return () => { alive = false; };
-  }, [cardId, plat, win, winHours]);
+  }, [cardId, plat, win, winHours, reload]);
 
-  async function loadMore() {
-    if (!page?.has_more || loading) return;
-    setLoading(true);
+  const loadMore = useCallback(async () => {
+    if (!page?.has_more || more || loading) return;
+    setMore(true);
     const from = Math.floor(Date.now() / 1000) - winHours * 3600;
-    const r = await fetchCardHistory(cardId, { platform: plat, date_from: from, page_size: 20, cursor: page.next_cursor, sort: "time_desc" });
-    if (!r.ok) setError(r.error);
-    else { setRows((p) => [...p, ...r.data.items]); setPage(r.data); }
-    setLoading(false);
-  }
+    try {
+      const r = await fetchCardHistory(cardId, {
+        platform: plat, date_from: from, page_size: 20, cursor: page.next_cursor, sort: "time_desc",
+      });
+      if (r.ok) {
+        setRows((p) => [...p, ...r.data.items]);
+        setPage(r.data);
+        setError(null);
+      } else {
+        setError(r.error);
+      }
+    } finally {
+      setMore(false);
+    }
+  }, [cardId, page, plat, winHours, more, loading]);
 
   const hof = stats?.hof_compare;
   const hofDelta =
@@ -160,6 +191,7 @@ export function AuctionHistoryPanel({ cardId }: { cardId: number | string }) {
       ? Math.round(((hof.with_hof.avg_price - hof.without_hof.avg_price) / hof.without_hof.avg_price) * 100)
       : null;
   const winLabel = WINDOWS.find((w) => w.key === win)!.label;
+  const platLabel = plat === "pc" ? "PC 端" : "主机端";
 
   return (
     <div className="space-y-3">
@@ -184,7 +216,10 @@ export function AuctionHistoryPanel({ cardId }: { cardId: number | string }) {
             {w.label}
           </button>
         ))}
-        <span className="ml-auto text-[11px] text-slate-500">{loading ? "加载中…" : `${winLabel} · ${plat === "pc" ? "PC 端" : "主机端"}`}</span>
+        <span className="ml-auto text-[11px] text-slate-500">
+          {loading ? "加载中…" : `${winLabel} · ${platLabel}`}
+          {syncAt ? <span className="text-slate-600"> · 成交库同步至 {soldAt(syncAt)}</span> : null}
+        </span>
       </div>
 
       {stats && stats.total.sales > 0 ? (
@@ -243,23 +278,33 @@ export function AuctionHistoryPanel({ cardId }: { cardId: number | string }) {
         2KDB 只回徽章数字 id，能确定档位，不能确定具体是哪一枚徽章。
       </p>
 
-      {error ? (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-3 text-[11px] text-amber-200/90">
-          成交历史暂时不可用（{error}）。
+      {/* 三态：加载中 → 不做任何空态判断；失败 → 错误 + 重试；成功 0 条 → 暂无成交 */}
+      {loading ? (
+        <div className="rounded-xl border border-court-600 bg-court-800/60 px-3 py-8 text-center text-[12px] text-slate-400">
+          正在读取成交记录…
         </div>
-      ) : (
+      ) : error ? (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-4 text-center">
+          <p className="text-[12px] text-amber-200/90">成交记录读取失败（{error}）</p>
+          <button onClick={() => setReload((n) => n + 1)}
+            className="mt-2 rounded-md border border-amber-400/40 px-3 py-1 text-[11px] font-bold text-amber-200 transition hover:bg-amber-400/15">
+            重试
+          </button>
+        </div>
+      ) : rows.length ? (
         <>
           <SaleTable rows={rows} hidePlatform />
           {page?.has_more && (
-            <button onClick={loadMore} disabled={loading}
+            <button onClick={loadMore} disabled={more}
               className="w-full rounded-lg border border-court-600 py-1.5 text-[11px] text-slate-400 transition hover:border-accent/50 hover:text-accent disabled:opacity-50">
-              {loading ? "加载中…" : "加载更多成交"}
+              {more ? "加载中…" : "加载更多成交"}
             </button>
           )}
-          {!loading && !rows.length && (
-            <p className="text-[11px] text-slate-500">这个时间窗内还没有成交记录，可以切到「近 7 天」看更多。</p>
-          )}
         </>
+      ) : (
+        <div className="rounded-xl border border-court-600 bg-court-800/60 px-3 py-6 text-center text-[12px] text-slate-500">
+          这个时间窗内暂无成交记录{win === "24h" ? "，可以切到「近 7 天」看看。" : "。"}
+        </div>
       )}
     </div>
   );

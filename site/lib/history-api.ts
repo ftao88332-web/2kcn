@@ -159,6 +159,19 @@ export function fetchSummary(platform?: "pc" | "consoles"): Promise<Result<Summa
   return getJson<Summary>(`/api/summary${platform ? `?platform=${platform}` : ""}`);
 }
 
+export type Health = {
+  sales: number;
+  /** 最后一次成功写库时间（D1 里 MAX(created_at)），秒 */
+  last_sync: number | null;
+  /** 库里最新一笔成交时间（MAX(sold_at)），秒 */
+  last_sale: number | null;
+};
+
+/** 成交库自检：前端用它展示「数据同步到什么时候」，不再借用 prices.json 的时间戳 */
+export function fetchHealth(): Promise<Result<Health>> {
+  return getJson<Health>("/api/health", 8000);
+}
+
 /** 秒级时间戳 → 本地时间字符串 */
 export function soldAt(ts: number | null | undefined): string {
   if (!ts) return "—";

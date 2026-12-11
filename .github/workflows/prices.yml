@@ -11,6 +11,7 @@ concurrency:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   update:
@@ -42,3 +43,12 @@ jobs:
 
       - name: 发布到 gh-pages（只更新 /data/prices.json）
         run: python scripts/publish_prices.py
+
+      # 本任务由外部每 15 分钟 dispatch 一次，是当前最准时的触发器。
+      # 借它给成交历史转发一次 dispatch：cron 不可靠，这条路才稳定在 15 分钟级别。
+      - name: 触发成交历史增量（每 15 分钟一次）
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/workflows/history-incremental.yml/dispatches" -f ref=main

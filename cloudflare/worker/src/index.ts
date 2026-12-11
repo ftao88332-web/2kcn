@@ -15,7 +15,7 @@
  *   GET  /api/badges/{badgeId}/history?level=hof|legend|gold
  */
 import { corsHeaders, guardIngest, json, type Env } from "./auth";
-import { handleIngest, handleStateGet, handleStatePut } from "./ingest";
+import { handleIngest, handleRunPut, handleStateGet, handleStatePut } from "./ingest";
 import { handleBadgeHistory, handleCardHistory, handleHistory } from "./history";
 import { handleCardStats, handleSummary } from "./stats";
 import { handleExport } from "./export";
@@ -31,8 +31,16 @@ export default {
       const path = url.pathname.replace(/\/$/, "") || "/";
 
       if (path === "/api/health") {
-        const row = await env.DB.prepare("SELECT COUNT(*) AS sales FROM auction_sales").first();
-        return json({ ok: true, sales: (row as { sales?: number } | null)?.sales ?? 0 });
+        const row = await env.DB.prepare(
+          "SELECT COUNT(*) AS sales, MAX(created_at) AS last_sync, MAX(sold_at) AS last_sale FROM auction_sales"
+        ).first();
+        const r = row as { sales?: number; last_sync?: number; last_sale?: number } | null;
+        return json({
+          ok: true,
+          sales: r?.sales ?? 0,
+          last_sync: r?.last_sync ?? null,
+          last_sale: r?.last_sale ?? null,
+        });
       }
 
       // ---- 写入侧 ----
@@ -41,6 +49,7 @@ export default {
         if (denied) return denied;
 
         if (path === "/internal/ingest" && req.method === "POST") return handleIngest(req, env);
+        if (path === "/internal/run" && req.method === "POST") return handleRunPut(req, env);
         if (path === "/internal/state" && req.method === "GET") return handleStateGet(url, env);
         if (path === "/internal/state" && req.method === "POST") return handleStatePut(req, env);
         if (path === "/internal/export" && req.method === "GET") return handleExport(url, env);
