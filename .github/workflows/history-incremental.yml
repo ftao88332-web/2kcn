@@ -18,8 +18,9 @@ on:
         required: false
         default: "both"
   schedule:
-    # 兜底：万一 dispatch 链路断了，至少 6 小时还能跑一次
-    - cron: "23 */6 * * *"
+    # 兜底：dispatch 链路（prices.yml）一旦停摆，这里仍能自己跑；
+    # GitHub 会节流，实测这类 cron 一天只兑现几次，所以它不是主节奏。
+    - cron: "7,22,37,52 * * * *"
 
 permissions:
   contents: read
