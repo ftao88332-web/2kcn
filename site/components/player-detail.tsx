@@ -6,7 +6,7 @@ import PlayerHeader from "@/components/player/player-header";
 import PlayerNav, { type NavItem } from "@/components/player/player-nav";
 import PlayerAttributes from "@/components/player/player-attributes";
 import PlayerBadges from "@/components/player/player-badges";
-import { AnimationsGrid, DuoRow, EvoRow, Hotzones } from "@/components/detail-sections";
+import { AnimationsGrid, Hotzones } from "@/components/detail-sections";
 import { AuctionHistoryPanel } from "@/components/auction-history";
 import { badgeTierSummary } from "@/lib/services/badges";
 
@@ -43,10 +43,8 @@ export default function PlayerDetail({ card }: { card: IndexCard }) {
   const hasHz = Object.keys(hz).length > 0;
   const hasAnim = Boolean(card.animations && Object.keys(card.animations).length);
   const badgeCount = badgeTierSummary(badges).total;
-  const plays = (card.plays ?? []) as string[];
 
   const items: NavItem[] = [
-    { id: "overview", label: "概览", en: "Overview" },
     { id: "attributes", label: "属性", en: "Attributes" },
     { id: "badges", label: "徽章", en: "Badges" },
     { id: "animations", label: "动作包", en: "Animations", disabled: !hasAnim },
@@ -58,37 +56,6 @@ export default function PlayerDetail({ card }: { card: IndexCard }) {
     <div className="space-y-4">
       <PlayerHeader card={card} />
       <PlayerNav items={items} />
-
-      <Block id="overview" title="概览" en="Overview"
-        extra={plays.length > 0 ? `${plays.length} 个打法标签` : undefined}>
-        {plays.length > 0 ? (
-          <div className="mb-4 flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-muted">打法标签</span>
-            {plays.map((p) => (
-              <span key={p} className="rounded border border-court-600 bg-court-900/60 px-1.5 py-0.5 text-[11px] text-muted">
-                {p}
-              </span>
-            ))}
-          </div>
-        ) : (
-          <p className="mb-4 text-[11px] text-slate-500">该卡暂无打法标签收录。</p>
-        )}
-
-        <div className="grid gap-4 md:grid-cols-2">
-          <div>
-            <p className="mb-2 text-[11px] font-bold tracking-widest text-muted">双人组 DUO</p>
-            {card.duos && card.duos.length > 0
-              ? <DuoRow duos={card.duos} />
-              : <p className="text-[11px] text-slate-500">该卡没有双人组。</p>}
-          </div>
-          <div>
-            <p className="mb-2 text-[11px] font-bold tracking-widest text-muted">进化路线 EVO</p>
-            {card.evos && card.evos.length > 0
-              ? <EvoRow evos={card.evos} />
-              : <p className="text-[11px] text-slate-500">该卡没有进化阶段。</p>}
-          </div>
-        </div>
-      </Block>
 
       <Block id="attributes" title="属性" en="Attributes">
         <PlayerAttributes attrs={(card.attrs ?? {}) as Record<string, unknown>} />

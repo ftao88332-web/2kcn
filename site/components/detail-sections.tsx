@@ -1,9 +1,6 @@
 ﻿"use client";
 
-import Link from "next/link";
-import { ATTR_CN, ANIM_GROUPS, animCn } from "@/lib/i18n";
-import { badgeName } from "@/lib/badge-lexicon";
-import type { IndexCard } from "@/lib/core";
+import { ANIM_GROUPS, animCn } from "@/lib/i18n";
 
 /* ---------------- 动作包 ---------------- */
 export function AnimationsGrid({ animations }: { animations: Record<string, unknown> }) {
@@ -34,50 +31,6 @@ export function AnimationsGrid({ animations }: { animations: Record<string, unkn
   );
 }
 
-/* ---------------- 双人组 / 进化 ---------------- */
-export function DuoRow({ duos }: { duos: NonNullable<IndexCard["duos"]> }) {
-  return (
-    <div className="space-y-2">
-      {duos.map((d) => (
-        <Link key={d.id} href={`/player/${d.id}/`}
-          className="flex items-center gap-3 rounded-lg border border-court-600 bg-court-900/50 px-3 py-2 hover:border-accent/60 hover:bg-court-700/60">
-          <span className="font-black text-accent">{d.overall ?? "?"}</span>
-          <span className="text-sm text-ink">{d.name ?? "搭档卡"}</span>
-          {d.position && <span className="text-[11px] text-slate-500">{d.position}</span>}
-          <span className="ml-auto text-xs text-muted">查看搭档 →</span>
-        </Link>
-      ))}
-    </div>
-  );
-}
-
-export function EvoRow({ evos }: { evos: NonNullable<IndexCard["evos"]> }) {
-  return (
-    <div className="space-y-2.5">
-      {evos.map((e, i) => (
-        <div key={i} className="rounded-lg border border-court-600 bg-court-900/50 px-3 py-2.5">
-          <div className="flex items-center gap-2">
-            <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[11px] font-bold text-accent">阶段 {e.stage ?? i + 1}</span>
-            {e.label && <span className="text-sm text-ink">{e.label}</span>}
-            <span className="ml-auto text-[11px] text-muted">进化加成</span>
-          </div>
-          {e.gains && e.gains.length > 0 ? (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {e.gains.map((g) => (
-                <span key={g.k} className="rounded bg-court-700/60 px-1.5 py-0.5 text-[11px] text-ink/90">
-                  {ATTR_CN[g.k] ?? badgeName(g.k).zh}{" "}
-                  <span className="font-bold text-accent">+{g.d}</span>
-                </span>
-              ))}
-            </div>
-          ) : (
-            <p className="mt-1.5 text-[11px] text-muted">该阶段无加成数据</p>
-          )}
-        </div>
-      ))}
-    </div>
-  );
-}
 
 /* ---------------- 热区 ---------------- */
 type Zone = [key: string, label: string, x: number, y: number, w: number, h: number];
