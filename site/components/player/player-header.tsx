@@ -6,6 +6,7 @@ import { IndexCard, withBase } from "@/lib/core";
 import { lengthText, weightText } from "@/lib/units";
 import { TIER_CN, TIER_EN, TIER_COLOR, rarity } from "@/lib/i18n";
 import { LEVELS, badgeTierSummary } from "@/lib/services/badges";
+import SeriesIcon from "@/components/series-icon";
 import { useFavorites } from "@/lib/use-favorites";
 
 function Chip({ label, value }: { label: string; value: React.ReactNode }) {
@@ -80,12 +81,13 @@ export default function PlayerHeader({ card }: { card: IndexCard }) {
             </div>
           )}
           {card.tier != null && (
-            <span className="absolute left-2 top-2 z-10 rounded-md px-2 py-0.5 text-[10px] font-bold shadow"
+            <span className="absolute left-2 top-2 z-10 inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[10px] font-bold shadow"
               style={{
                 color: TIER_COLOR[card.tier] ?? "#94a3b8",
                 background: "#0B1220f0",
                 border: `1px solid ${TIER_COLOR[card.tier] ?? "#94a3b8"}88`,
               }}>
+              <SeriesIcon tier={card.tier} size={13} />
               {TIER_CN[card.tier] ?? `tier ${card.tier}`}
               {TIER_EN[card.tier] ? ` · ${TIER_EN[card.tier]}` : ""}
             </span>

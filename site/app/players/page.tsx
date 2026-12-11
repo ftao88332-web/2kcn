@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { priceOfId, fmtMt, PLATFORMS, IndexCard } from "@/lib/core";
 import { usePrices } from "@/lib/use-prices";
-import { TIER_CN, TIER_EN, TIER_COLOR, rarity } from "@/lib/i18n";
+import { TIER_CN, TIER_EN, rarity } from "@/lib/i18n";
 import CardTile from "@/components/card-tile";
 import SearchSuggest from "@/components/search-suggest";
+import SeriesIcon from "@/components/series-icon";
 import { useFavorites } from "@/lib/use-favorites";
 import { CARDS, QueryCard, stat, positionsOf } from "@/lib/services/cards";
 
@@ -20,7 +21,7 @@ const DEFAULT_SORT = "release_date";
 /** 最近这几天内出的卡打「新卡」标 */
 const NEW_DAYS = 7;
 
-/** 可排序维度：键 → 中文标题 */
+/** 可排序维度：键 → 中文标题（下拉里的完整清单） */
 const SORTS: { key: string; label: string }[] = [
   { key: "release_date", label: "最新出卡" },
   { key: "overall", label: "总评" },
@@ -31,12 +32,24 @@ const SORTS: { key: string; label: string }[] = [
   { key: "driving_layup", label: "上篮" },
   { key: "ball_handle", label: "运球" },
   { key: "speed", label: "速度" },
+  { key: "speed_with_ball", label: "持球速度" },
   { key: "perimeter_defense", label: "外防" },
   { key: "interior_defense", label: "内防" },
   { key: "offensive_rebound", label: "攻板" },
   { key: "defensive_rebound", label: "防板" },
   { key: "height_cm", label: "身高" },
   { key: "released_at", label: "数据入库" },
+];
+
+/** 常用排序：一键切换，方向写死在按钮里，不用再点升降序 */
+const QUICK_SORTS: { key: string; label: string; desc: boolean }[] = [
+  { key: "release_date", label: "最新出卡", desc: true },
+  { key: "overall", label: "总评最高", desc: true },
+  { key: "shot_3pt", label: "三分最高", desc: true },
+  { key: "badge_count", label: "徽章最多", desc: true },
+  { key: "price", label: "价格最高", desc: true },
+  { key: "price", label: "价格最低", desc: false },
+  { key: "speed_with_ball", label: "持球最快", desc: true },
 ];
 
 type Basis = "co" | "pc" | "a";
@@ -71,6 +84,14 @@ export default function PlayersPage() {
   const [view, setView] = useState<"grid" | "table">("grid");
   const [shown, setShown] = useState(PAGE);
   const [ready, setReady] = useState(false);
+  const [showTop, setShowTop] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setShowTop(window.scrollY > 700);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const teams = useMemo(() => [...new Set(ALL.map((c) => c.team).filter(Boolean) as string[])].sort(), []);
   const seasons = useMemo(() => [...new Set(ALL.map((c) => c.collection).filter(Boolean) as string[])].sort(), []);
@@ -218,14 +239,6 @@ export default function PlayersPage() {
               </button>
             ))}
           </div>
-          <select value={sortKey} onChange={(e) => setSortKey(e.target.value)}
-            className="rounded-lg border border-court-600 bg-court-800 px-2 py-1.5 text-xs text-ink outline-none">
-            {SORTS.map((s) => <option key={s.key} value={s.key}>按 {s.label}</option>)}
-          </select>
-          <button onClick={() => setSortDesc((d) => !d)}
-            className="rounded-lg border border-court-600 px-2 py-1.5 text-xs text-slate-300">
-            {sortDesc ? "↓ 降序" : "↑ 升序"}
-          </button>
         </div>
       </div>
 
@@ -265,15 +278,46 @@ export default function PlayersPage() {
 
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[11px] text-muted">卡种</span>
-            {tiers.map(([t, n]) => (
-              <button key={t} onClick={() => setFilters({ ...filters, tier: toggle(filters.tier, String(t)) })}
-                className={`rounded-md border px-2 py-1 text-xs ${filters.tier.includes(String(t)) ? "border-accent bg-accent/15 text-accent" : "border-court-600 text-slate-400"}`}
-                title={`${TIER_CN[t] ?? t} ${TIER_EN[t] ?? ""} · ${n} 张`}>
-                <i className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: TIER_COLOR[t] ?? "#888" }} />
-                {TIER_CN[t] ?? t}
-              </button>
-            ))}
+            {tiers.map(([t, n]) => {
+              const on = filters.tier.includes(String(t));
+              return (
+                <button key={t} onClick={() => setFilters({ ...filters, tier: toggle(filters.tier, String(t)) })}
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition ${on ? "border-accent bg-accent/15 text-accent" : "border-court-600 text-slate-400 hover:border-slate-500"}`}
+                  title={`${TIER_CN[t] ?? t} ${TIER_EN[t] ?? ""} · ${n} 张`}>
+                  <SeriesIcon tier={t} size={16} />
+                  <span>{TIER_CN[t] ?? t}</span>
+                  <span className={`font-mono text-[10px] ${on ? "text-accent/80" : "text-slate-500"}`}>{n}</span>
+                </button>
+              );
+            })}
           </div>
+        </div>
+
+        {/* 排序：常用维度一键切换（方向已内置），其余维度走下拉 */}
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-court-700/70 pt-3">
+          <span className="text-[11px] text-muted">排序</span>
+          {QUICK_SORTS.map((s) => {
+            const on = sortKey === s.key && sortDesc === s.desc;
+            return (
+              <button key={`${s.key}-${s.desc}`}
+                onClick={() => { setSortKey(s.key); setSortDesc(s.desc); setShown(PAGE); }}
+                className={`rounded-md border px-2 py-1 text-xs transition ${on ? "border-accent bg-accent/15 text-accent" : "border-court-600 text-slate-400 hover:text-ink"}`}>
+                {s.label}
+              </button>
+            );
+          })}
+          <select value={QUICK_SORTS.some((s) => s.key === sortKey && s.desc === sortDesc) ? "" : sortKey}
+            onChange={(e) => { if (e.target.value) { setSortKey(e.target.value); setShown(PAGE); } }}
+            className="rounded-md border border-court-600 bg-court-900 px-2 py-1 text-xs text-ink outline-none">
+            <option value="">更多排序…</option>
+            {SORTS.filter((s) => !QUICK_SORTS.some((q) => q.key === s.key)).map((s) => (
+              <option key={s.key} value={s.key}>按 {s.label}</option>
+            ))}
+          </select>
+          <button onClick={() => { setSortDesc((d) => !d); setShown(PAGE); }}
+            className="rounded-md border border-court-600 px-2 py-1 text-xs text-slate-300">
+            {sortDesc ? "↓ 降序" : "↑ 升序"}
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -319,16 +363,10 @@ export default function PlayersPage() {
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
               {list.map((c) => <CardTile key={c.id} card={c} isNew={isNewCard(c)} />)}
             </div>
-            {shown < sorted.length && (
-              <div className="pt-2 text-center">
-                <button onClick={() => setShown((n) => n + PAGE)}
-                  className="rounded-lg border border-court-600 px-5 py-2 text-sm text-accent transition-colors hover:border-accent/60 hover:bg-accent/10">
-                  加载更多（剩余 {sorted.length - shown} 张）
-                </button>
-              </div>
-            )}
+            <LoadMoreBar loaded={list.length} total={sorted.length} onMore={() => setShown((n) => n + PAGE)} />
           </>
         ) : (
+          <>
           <div className="overflow-x-auto rounded-xl border border-court-600">
             <table className="w-full min-w-[900px] text-sm">
               <thead className="bg-court-800 text-left text-[10px] uppercase text-slate-500">
@@ -384,18 +422,20 @@ export default function PlayersPage() {
                 })}
               </tbody>
             </table>
-            {shown < sorted.length && (
-              <div className="border-t border-court-600 py-3 text-center">
-                <button onClick={() => setShown((n) => n + PAGE)}
-                  className="text-sm text-accent hover:underline">
-                  加载更多（剩余 {sorted.length - shown} 张）
-                </button>
-              </div>
-            )}
           </div>
+          <LoadMoreBar loaded={list.length} total={sorted.length} onMore={() => setShown((n) => n + PAGE)} />
+          </>
         )
       ) : (
         <p className="py-10 text-sm text-slate-500">没有匹配的卡片</p>
+      )}
+
+      {showTop && (
+        <button onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          aria-label="回到顶部"
+          className="fixed bottom-6 right-6 z-40 rounded-full border border-court-600 bg-court-800/95 px-3.5 py-2.5 text-xs text-accent shadow-lg shadow-black/40 backdrop-blur transition hover:border-accent/60">
+          ↑ 顶部
+        </button>
       )}
     </div>
   );
@@ -407,5 +447,39 @@ function LinkRow({ id, ovr, name, rar }: { id: number; ovr: number | null; name:
       <span className={`font-black ${rar}`}>{ovr ?? "-"}</span>
       <span className="text-slate-100 group-hover:text-accent">{name}</span>
     </Link>
+  );
+}
+
+/** 分页条：已加载 / 总数 / 进度条 / 加载更多 / 回到顶部 */
+function LoadMoreBar({ loaded, total, onMore }: { loaded: number; total: number; onMore: () => void }) {
+  if (!total) return null;
+  const pct = Math.min(100, Math.round((loaded / total) * 100));
+  const rest = Math.max(total - loaded, 0);
+  return (
+    <div className="rounded-xl border border-court-600 bg-court-800 p-3 sm:p-4">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+        <span className="text-slate-400">
+          已加载 <span className="font-mono text-sm text-ink">{loaded}</span> / {total} 张
+        </span>
+        <span className="text-slate-500">剩余 {rest} 张</span>
+        <span className="ml-auto font-mono text-slate-500">{pct}%</span>
+        <button onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          className="rounded-md border border-court-600 px-2 py-1 text-slate-400 transition hover:border-accent/60 hover:text-accent">
+          ↑ 回到顶部
+        </button>
+      </div>
+      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-court-700">
+        <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${pct}%` }} />
+      </div>
+      {rest > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button onClick={onMore}
+            className="rounded-lg border border-court-600 px-4 py-2 text-sm text-accent transition-colors hover:border-accent/60 hover:bg-accent/10">
+            加载更多（剩余 {rest} 张）
+          </button>
+          <span className="text-[11px] text-slate-500">每次加载 {PAGE} 张，排序或筛选变化会重置分页</span>
+        </div>
+      )}
+    </div>
   );
 }
