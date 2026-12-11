@@ -12,7 +12,7 @@ on:
       pages:
         description: "每个池最多翻多少页（每页 60 条；含表头扫描与缺口追赶）"
         required: false
-        default: "10"
+        default: "40"
       platform:
         description: "pc | consoles | both"
         required: false
@@ -63,7 +63,7 @@ jobs:
           python -m scraper.history_collect
           --mode incremental
           --platform ${{ matrix.pool }}
-          --pages ${{ github.event.inputs.pages || '10' }}
+          --pages ${{ github.event.inputs.pages || '40' }}
           --interval 1.7
         working-directory: src
 

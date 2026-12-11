@@ -144,6 +144,24 @@ export async function handleIngest(req: Request, env: Env): Promise<Response> {
     deduped.push(s);
   }
 
+  // 重复提交很常见：增量每轮都会重扫边界那几条，补录重跑也会撞上已入库的记录。
+  // D1 免费额度按「写入行数」计，已盖章的记录再写一遍徽章纯属白烧额度，
+  // 所以先查这批 sale_id 各有多少行徽章，齐了就不再写；成交行本身仍走
+  // INSERT OR IGNORE（幂等，不改已有行）。
+  const badgeRows = new Map<string, number>();
+  const allIds = deduped.map((s) => s.sale_id);
+  for (let i = 0; i < allIds.length; i += 80) {
+    const chunk = allIds.slice(i, i + 80);
+    const rows = await env.DB.prepare(
+      `SELECT sale_id, COUNT(*) AS n FROM auction_badges
+        WHERE sale_id IN (${chunk.map(() => "?").join(",")}) GROUP BY sale_id`
+    ).bind(...chunk).all();
+    for (const row of rows.results || []) {
+      const rec = row as { sale_id?: unknown; n?: unknown };
+      if (rec.sale_id != null) badgeRows.set(String(rec.sale_id), Number(rec.n) || 0);
+    }
+  }
+
   let inserted = 0;
   let duplicates = 0;
   let badgesInserted = 0;
@@ -187,7 +205,10 @@ export async function handleIngest(req: Request, env: Env): Promise<Response> {
     );
     pendingKinds.push("sale");
 
-    for (const b of s.badges || []) {
+    const badges = s.badges || [];
+    // 已入库且徽章行齐了 → 整条跳过，不重复烧写入额度
+    if ((badgeRows.get(s.sale_id) ?? 0) >= badges.length) continue;
+    for (const b of badges) {
       pending.push(
         env.DB.prepare(
           `INSERT OR IGNORE INTO auction_badges
