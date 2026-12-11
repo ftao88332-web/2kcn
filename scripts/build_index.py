@@ -33,6 +33,20 @@ def load_release_map() -> dict[str, str]:
 
 
 RELEASE_MAP: dict[str, str] = load_release_map()
+# 性格类徽章（淡定/表现欲/争胜心…）不算球场徽章：不进徽章数、不进名人堂计数
+LEXICON_PATH = os.path.join(DATA, "..", "lib", "data", "badges.2k27.json")
+
+
+def load_hidden_badges() -> set[str]:
+    try:
+        with open(LEXICON_PATH, "r", encoding="utf-8") as fh:
+            lex = json.load(fh)
+    except (OSError, ValueError):
+        return set()
+    return {b.get("badge_id") for b in lex.get("badges", []) if b.get("category") == "personality"}
+
+
+HIDDEN_BADGES: set[str] = load_hidden_badges()
 # 比较器/表格共用属性（避免前端再读整份详情数据）
 CMP_ATTRS = (
     "shot_3pt", "shot_mid", "shot_close", "free_throw", "shot_iq",
@@ -73,7 +87,9 @@ def index_row(row: dict, pool: dict | None = None) -> dict:
               if isinstance(v, int) and 0 < v <= 5}
     animations = {k: v for k, v in (row.get("animations") or {}).items()
                   if isinstance(v, str) and v and v not in ("None", "Off")}
-    hof = sum(1 for v in badges.values() if v >= 4)
+    # 统计口径与详情页五档盾牌一致：性格类徽章不计入
+    playable = {k: v for k, v in badges.items() if k not in HIDDEN_BADGES}
+    hof = sum(1 for v in playable.values() if v >= 4)
 
     # 双人组：从 attrs.duo1 里取搭档 relationId，关联卡库拿名字/总评
     duos: list[dict] = []
@@ -135,7 +151,7 @@ def index_row(row: dict, pool: dict | None = None) -> dict:
         "release_date": release_date(row),
         "image": row.get("image_url"),
         "mt": market.get("mt"),
-        "badge_count": len(badges),
+        "badge_count": len(playable),
         "hof_count": hof,
         "has_evo": bool(evos),
         "has_duo": bool(duos),

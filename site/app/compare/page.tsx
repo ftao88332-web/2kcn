@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePrices } from "@/lib/use-prices";
 import { priceOfId, withBase, PLATFORMS } from "@/lib/core";
 import { CARDS, QueryCard, quickSearch, stat, positionsOf } from "@/lib/services/cards";
-import { BADGES, holdersOf } from "@/lib/services/badges";
+import { BADGES, holdersOf, isHiddenBadge } from "@/lib/services/badges";
 import BadgeItem from "@/components/badge-item";
 import SearchSuggest from "@/components/search-suggest";
 import { TIER_CN } from "@/lib/i18n";
@@ -101,7 +101,7 @@ export default function ComparePage() {
   const badgeLists = useMemo(() => {
     const m = new Map<number, string[]>();
     for (const c of picked) {
-      m.set(c.id, BADGES.filter((b) => holdersOf(b.badge_id).includes(c.id)).map((b) => b.badge_id));
+      m.set(c.id, BADGES.filter((b) => !isHiddenBadge(b.badge_id) && holdersOf(b.badge_id).includes(c.id)).map((b) => b.badge_id));
     }
     return m;
   }, [picked]);

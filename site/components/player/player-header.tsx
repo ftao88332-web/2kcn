@@ -5,8 +5,7 @@ import { useState } from "react";
 import { IndexCard, withBase } from "@/lib/core";
 import { lengthText, weightText } from "@/lib/units";
 import { TIER_CN, TIER_EN, TIER_COLOR, rarity } from "@/lib/i18n";
-import BadgeIcon from "@/components/player/badge-icon";
-import { badgeName } from "@/lib/services/badges";
+import { LEVELS, badgeTierSummary } from "@/lib/services/badges";
 import { useFavorites } from "@/lib/use-favorites";
 
 function Chip({ label, value }: { label: string; value: React.ReactNode }) {
@@ -18,6 +17,39 @@ function Chip({ label, value }: { label: string; value: React.ReactNode }) {
     );
 }
 
+/** 盾形外框（2KDB 徽章汇总同款）：外圈上色，内芯深色，中间放数字 */
+const SHIELD_CLIP = "polygon(50% 0%, 100% 16%, 100% 62%, 50% 100%, 0% 62%, 0% 16%)";
+
+function TierShield({ name, color, n }: { name: string; color: string; n: number }) {
+  const empty = n === 0;
+  return (
+    <div className="flex w-12 flex-col items-center gap-1" title={`${name}徽章 ${n} 枚`}>
+      <div
+        className="h-12 w-11 p-[1.5px]"
+        style={{ clipPath: SHIELD_CLIP, background: empty ? "rgba(100,116,139,0.5)" : `${color}99` }}
+      >
+        <div
+          className="grid h-full w-full place-items-center"
+          style={{ clipPath: SHIELD_CLIP, background: empty ? "#0E1626" : "#0B1220" }}
+        >
+          <span
+            className="font-mono text-base font-black leading-none"
+            style={{ color: empty ? "#64748B" : color }}
+          >
+            {n}
+          </span>
+        </div>
+      </div>
+      <span
+        className="whitespace-nowrap text-[10px] leading-none"
+        style={{ color: empty ? "#64748B" : color }}
+      >
+        {name}
+      </span>
+    </div>
+  );
+}
+
 /** 详情页头部：大卡图（contain 不裁切）+ 关键资料 + 收藏/比较。 */
 export default function PlayerHeader({ card }: { card: IndexCard }) {
   const { has, toggle } = useFavorites();
@@ -25,8 +57,8 @@ export default function PlayerHeader({ card }: { card: IndexCard }) {
   const [imgOk, setImgOk] = useState(true);
   const rar = rarity(card.overall);
   const badges = (card.badges ?? {}) as Record<string, number>;
-  const owned = Object.entries(badges).filter(([, v]) => typeof v === "number" && v > 0);
-  const top = owned.sort((a, b) => Number(b[1]) - Number(a[1])).slice(0, 8);
+  const summary = badgeTierSummary(badges);
+  const tiers = [...LEVELS].sort((a, b) => a.tier - b.tier);
 
   return (
     <section className="overflow-hidden rounded-2xl border border-court-600 bg-court-800 shadow-lg shadow-black/25">
@@ -95,7 +127,7 @@ export default function PlayerHeader({ card }: { card: IndexCard }) {
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
             <Chip label="进攻总评" value={card.off_overall ?? "—"} />
             <Chip label="防守总评" value={card.def_overall ?? "—"} />
-            <Chip label="徽章" value={`${owned.length} 枚`} />
+            <Chip label="徽章" value={`${summary.total} 枚`} />
             <Chip label="身高" value={lengthText(card.height_cm)} />
             <Chip label="体重" value={weightText(card.weight_kg, card.weight_lb, { withLb: true })} />
             <Chip label="臂展" value={lengthText(card.wingspan_cm)} />
@@ -103,17 +135,17 @@ export default function PlayerHeader({ card }: { card: IndexCard }) {
             <Chip label="出卡日期" value={card.release_date ?? "未收录"} />
           </div>
 
-          {top.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[10px] text-muted">代表徽章</span>
-              {top.map(([slug, tier]) => (
-                <span key={slug} className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border border-court-600 bg-court-900/50 py-0.5 pl-0.5 pr-1.5 text-[10px] text-ink/90">
-                  <BadgeIcon badgeId={slug} tier={Number(tier)} name={badgeName(slug).zh} size="sm" />
-                  {badgeName(slug).zh}
-                </span>
+          <div className="w-fit rounded-xl border border-court-600/70 bg-court-900/40 px-3 py-2">
+            <div className="mb-1.5 flex items-baseline gap-2">
+              <span className="text-[10px] font-bold uppercase tracking-widest text-muted">徽章档位</span>
+              <span className="font-mono text-[11px] text-slate-400">共 {summary.total} 枚</span>
+            </div>
+            <div className="flex items-start gap-2.5">
+              {tiers.map((l) => (
+                <TierShield key={l.tier} name={l.name_zh} color={l.color} n={summary.tiers[l.tier] ?? 0} />
               ))}
             </div>
-          )}
+          </div>
         </div>
       </div>
     </section>

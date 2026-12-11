@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import BadgeIcon from "@/components/player/badge-icon";
-import { BADGE_BY_ID, CATEGORIES, LEVELS, levelOf } from "@/lib/services/badges";
+import { BADGE_BY_ID, CATEGORIES, LEVELS, isHiddenBadge, levelOf } from "@/lib/services/badges";
 
 interface Owned {
   slug: string;
@@ -22,7 +22,7 @@ export default function PlayerBadges({ badges }: { badges: Record<string, number
 
   const owned = useMemo<Owned[]>(() => {
     return Object.entries(badges)
-      .filter(([, v]) => typeof v === "number" && v > 0)
+      .filter(([slug, v]) => typeof v === "number" && v > 0 && !isHiddenBadge(slug))
       .map(([slug, tier]) => {
         const def = BADGE_BY_ID.get(slug);
         const category = def?.category;

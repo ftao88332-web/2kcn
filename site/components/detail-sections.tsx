@@ -1,96 +1,9 @@
-"use client";
+﻿"use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import { ATTR_CN, ATTR_GROUPS, attrCn, ANIM_GROUPS, animCn } from "@/lib/i18n";
-import { LEVELS, badgeName } from "@/lib/badge-lexicon";
-import BadgeItem from "@/components/badge-item";
+import { ATTR_CN, ANIM_GROUPS, animCn } from "@/lib/i18n";
+import { badgeName } from "@/lib/badge-lexicon";
 import type { IndexCard } from "@/lib/core";
-
-/* ---------------- 属性 ---------------- */
-const barColor = (v: number) =>
-  v >= 95 ? "bg-accent" : v >= 90 ? "bg-accent/70" : v >= 80 ? "bg-accent/40"
-  : v >= 70 ? "bg-muted/40" : "bg-muted/20";
-const numColor = (v: number) =>
-  v >= 95 ? "text-accent font-bold" : v >= 90 ? "text-accent" : "text-ink/90";
-
-export function AttrsGroups({ attrs }: { attrs: Record<string, unknown> }) {
-  if (!Object.keys(attrs).length) return <p className="text-sm text-muted">属性数据暂缺。</p>;
-  return (
-    <div className="grid gap-x-8 gap-y-6 md:grid-cols-2 lg:grid-cols-3">
-      {ATTR_GROUPS.map((g) => {
-        const rows = g.keys.filter((k) => attrs[k] != null);
-        if (!rows.length) return null;
-        return (
-          <div key={g.en}>
-            <p className="mb-2.5 border-b border-court-600 pb-1.5 text-[11px] font-bold uppercase tracking-widest text-muted">
-              {g.cn} <span className="opacity-60">{g.en}</span>
-            </p>
-            <div className="space-y-2.5">
-              {rows.map((k) => {
-                const v = Number(attrs[k]);
-                return (
-                  <div key={k} className="flex items-center gap-2.5">
-                    <span className="w-20 shrink-0 text-xs text-muted">{attrCn(k)}</span>
-                    <div className="h-1.5 min-w-0 flex-1 rounded-full bg-court-700">
-                      <div className={`h-1.5 rounded-full ${barColor(v)}`} style={{ width: `${Math.min(100, v)}%` }} />
-                    </div>
-                    <span className={`w-7 shrink-0 text-right text-xs ${numColor(v)}`}>{v}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-/* ---------------- 徽章 ---------------- */
-export function BadgesGrid({ badges }: { badges: Record<string, number> }) {
-  const [level, setLevel] = useState<number | null>(null);
-  const owned = Object.entries(badges)
-    .filter(([, v]) => v > 0)
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  if (!owned.length) return <p className="text-sm text-muted">该卡暂无已解锁徽章。</p>;
-
-  const counts = new Map<number, number>();
-  for (const [, tier] of owned) counts.set(tier, (counts.get(tier) ?? 0) + 1);
-  const shown = level == null ? owned : owned.filter(([, tier]) => tier === level);
-
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-1.5 text-xs">
-        <button onClick={() => setLevel(null)}
-          className={`rounded-md border px-2 py-1 ${level == null ? "border-accent bg-accent/15 text-accent" : "border-court-600 text-slate-400"}`}>
-          全部 {owned.length}
-        </button>
-        {[4, 3, 2, 1, 5].map((t) => {
-          const n = counts.get(t) ?? 0;
-          if (!n) return null;
-          const lv = LEVELS.find((l) => l.tier === t);
-          return (
-            <button key={t} onClick={() => setLevel(level === t ? null : t)}
-              className="rounded-md border px-2 py-1"
-              style={{
-                borderColor: level === t ? `${lv?.color ?? "#666"}` : "rgba(41,57,77,1)",
-                background: level === t ? `${lv?.color ?? "#666"}22` : "transparent",
-                color: lv?.color ?? "#94A3B8",
-              }}>
-              {lv?.name_zh ?? t} {n}
-            </button>
-          );
-        })}
-      </div>
-      <div className="flex flex-wrap gap-1.5">
-        {shown.map(([slug, tier]) => (
-          <BadgeItem key={slug} badgeId={slug} tier={tier} />
-        ))}
-      </div>
-    </div>
-  );
-}
 
 /* ---------------- 动作包 ---------------- */
 export function AnimationsGrid({ animations }: { animations: Record<string, unknown> }) {

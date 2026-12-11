@@ -8,6 +8,7 @@ import PlayerAttributes from "@/components/player/player-attributes";
 import PlayerBadges from "@/components/player/player-badges";
 import { AnimationsGrid, DuoRow, EvoRow, Hotzones } from "@/components/detail-sections";
 import { AuctionHistoryPanel } from "@/components/auction-history";
+import { badgeTierSummary } from "@/lib/services/badges";
 
 /** 模块卡片外壳：统一标题、锚点与滚动留白（吸顶导航约 110px） */
 function Block({
@@ -41,7 +42,7 @@ export default function PlayerDetail({ card }: { card: IndexCard }) {
   const hz = (card.hotzones ?? {}) as Record<string, unknown>;
   const hasHz = Object.keys(hz).length > 0;
   const hasAnim = Boolean(card.animations && Object.keys(card.animations).length);
-  const badgeCount = Object.values(badges).filter((v) => typeof v === "number" && v > 0).length;
+  const badgeCount = badgeTierSummary(badges).total;
   const plays = (card.plays ?? []) as string[];
 
   const items: NavItem[] = [

@@ -104,6 +104,8 @@ GitHub 自带的 cron 留着当兜底，重复触发无副作用（`concurrency`
 - 53 条采用 [2kAuction 2K27 简体中文词库](https://2kauction.com/zh-hans/badges?game=2k27)（`translation_status: source_adopted`），
   分类：终结 11 / 投篮 9 / 组织 10 / 防守 12 / 篮板 5 / 体格 6。
 - 15 条性格类徽章不在该词库内，沿用站内既有译名并标 `legacy_unverified`，待官方核对后按 `badge_id` 更新。
+  **性格类徽章（`category: personality`）不算球场徽章**：详情页头部五档盾牌、徽章墙、`badge_count / hof_count`、
+  比较器与卡库排序一律排除，`isHiddenBadge()` 是唯一判定入口。
 - 旧译名不丢弃，作为搜索别名保留（如 `aerial_wizard` → 正式名「空中作业」，别名「空中魔术师」）。
 - 徽章等级固定：青铜 / 白银 / 黄金 / 名人堂，另保留「传奇」（仅 2K27 G.O.A.T. 卡出现，词库未定义该档）。
   **徽章等级与卡片宝石档位是两套完全独立的体系**，不得互相替代。

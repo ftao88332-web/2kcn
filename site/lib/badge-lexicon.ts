@@ -42,6 +42,13 @@ export function badgeOf(id: string): BadgeDef | undefined {
   return BADGE_BY_ID.get(id);
 }
 
+/** 性格类徽章（淡定 / 表现欲 / 争胜心…）不是球场徽章：不进徽章墙、不计入任何档位统计 */
+export const HIDDEN_BADGE_CATEGORY = "personality";
+
+export function isHiddenBadge(id: string): boolean {
+  return BADGE_BY_ID.get(id)?.category === HIDDEN_BADGE_CATEGORY;
+}
+
 /** 徽章展示名：词库内用正式中文名，词库外回退英文，绝不再混用旧译作为主名 */
 export function badgeName(id: string): { zh: string; en: string; known: boolean } {
   const def = BADGE_BY_ID.get(id);
