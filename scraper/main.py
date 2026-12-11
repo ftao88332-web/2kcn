@@ -241,9 +241,6 @@ def cmd_market(args: argparse.Namespace) -> int:
         if rows_pc:
             active_pc = rows_pc
 
-        if lst_doc is not None:
-            L.poll(client, lst_doc)
-
         if r < rounds - 1:
             pause = max(0.0, args.interval - (time.time() - t0))
             time.sleep(pause)
