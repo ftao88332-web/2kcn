@@ -186,21 +186,8 @@ def _merge_recent(old: list[dict], *groups: list[dict]) -> list[dict]:
     return sorted(seen.values(), key=lambda r: (r.get("t") or ""), reverse=True)[:40]
 
 
-def _wait_with_listings(seconds: float, client: Client, lst: dict, keep) -> None:
-    """轮间等待切成 20 秒一段，每段补一次挂单采集（挂单生命周期只有 2–3 分钟）。"""
-    end = time.time() + max(0.0, seconds)
-    while True:
-        remain = end - time.time()
-        if remain <= 0:
-            break
-        time.sleep(min(20.0, remain))
-        if end - time.time() > 1:
-            keep(client, lst)
-
-
 def cmd_market(args: argparse.Namespace) -> int:
     from . import hist as H
-    from . import listings as L
     from . import market as mkt
     from . import remote as R
 
@@ -208,8 +195,6 @@ def cmd_market(args: argparse.Namespace) -> int:
         base = R.load_baseline()
     else:
         base = {"prices": {}, "hist": {"cards": {}}, "recent": []}
-
-    lst_doc = L.load_baseline() if args.listings else None
 
     prices: dict[int, dict] = {int(k): v for k, v in (base["prices"].get("cards") or {}).items()}
     hist_cards: dict = dict(base["hist"].get("cards") or {})
@@ -261,18 +246,13 @@ def cmd_market(args: argparse.Namespace) -> int:
 
         if r < rounds - 1:
             pause = max(0.0, args.interval - (time.time() - t0))
-            if lst_doc is not None:
-                _wait_with_listings(pause, client, lst_doc, L.poll)
-            else:
-                time.sleep(pause)
+            time.sleep(pause)
 
     now_iso = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     live = {"ts": now_iso, "cards": live_cards, "active": active, "activePc": active_pc,
             "recent": recent}
     hist_doc = {"ts": now_iso, "cards": H.prune(hist_cards)}
     mkt.write_site_prices(prices, active, active_pc, live=live, hist=hist_doc)
-    if lst_doc is not None:
-        L.write(lst_doc)
     return 0
 
 
@@ -304,10 +284,6 @@ def main() -> int:
     p.add_argument("--base", choices=["remote", "local", "none"], default="remote",
                    help="从线上 gh-pages 读回旧行情作为基线（默认 remote）")
     p.add_argument("--sales-limit", type=int, default=20, help="每个价格池拉多少条最近成交")
-    p.add_argument("--listings", dest="listings", action="store_true", default=False,
-                   help="同时采集真实在售挂单 → listings.json（默认关：站点已不再展示挂单）")
-    p.add_argument("--no-listings", dest="listings", action="store_false",
-                   help="跳过挂单采集（默认即关，保留此开关兼容旧命令）")
     p.set_defaults(func=cmd_market)
 
     args = ap.parse_args()
