@@ -17,6 +17,8 @@ export type IndexCard = {
   mt: number | null;
   badge_count?: number | null;
   hof_count?: number | null;
+  /** 五档徽章计数：{1:铜,2:银,3:金,4:名人堂,5:传奇}（不含性格类） */
+  badge_tiers?: Record<string, number> | null;
   height_cm?: number | null;
   weight_kg?: number | null;
   weight_lb?: number | null;

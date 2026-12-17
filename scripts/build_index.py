@@ -15,7 +15,7 @@ DATA = os.path.join(ROOT, "site", "data")
 LEAN_FIELDS = ("id", "name", "version", "overall", "off_overall", "def_overall",
                "position", "sec", "team", "theme", "collection", "tier", "height_cm",
                "weight_kg", "weight_lb", "wingspan_cm", "image", "mt", "badge_count",
-               "hof_count", "released_at", "release_date", "has_evo", "has_duo", "stats")
+               "hof_count", "badge_tiers", "released_at", "release_date", "has_evo", "has_duo", "stats")
 # 2kdb date added（真实出卡日期）缓存，由 scripts/fetch_release_dates.py 生成
 RELEASE_PATH = os.path.join(ROOT, "scraper", "out", "release_dates.json")
 
@@ -90,6 +90,11 @@ def index_row(row: dict, pool: dict | None = None) -> dict:
     # 统计口径与详情页五档盾牌一致：性格类徽章不计入
     playable = {k: v for k, v in badges.items() if k not in HIDDEN_BADGES}
     hof = sum(1 for v in playable.values() if v >= 4)
+    # 五档徽章（铜/银/金/名人堂/传奇）：卡库卡片与详情页统一口径
+    tiers = {1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
+    for v in playable.values():
+        if isinstance(v, int) and 1 <= v <= 5:
+            tiers[v] += 1
 
     # 双人组：从 attrs.duo1 里取搭档 relationId，关联卡库拿名字/总评
     duos: list[dict] = []
@@ -153,6 +158,7 @@ def index_row(row: dict, pool: dict | None = None) -> dict:
         "mt": market.get("mt"),
         "badge_count": len(playable),
         "hof_count": hof,
+        "badge_tiers": tiers,
         "has_evo": bool(evos),
         "has_duo": bool(duos),
         "stats": stats,

@@ -24,7 +24,7 @@ scripts/
 site/
   app/                首页 / 球员卡 / 详情 / 市场 / 比较 / 阵容 / 更新 / 徽章库
   components/         卡片瓦片、统一徽章组件、详情 Tabs、行情面板
-  lib/data/badges.2k27.json  徽章词库（53 条官方词库 + 15 条词库外）
+  lib/data/badges.2k27.json  徽章词库（53 条官方词库）
   lib/badge-lexicon.ts       徽章名称/分类/等级查询
   lib/services/              卡库、徽章、单位等服务层（全站共用）
   lib/i18n.ts         属性/卡种/动作包词表（不再维护徽章译名）
