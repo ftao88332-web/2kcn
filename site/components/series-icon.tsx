@@ -1,8 +1,12 @@
-/** 卡种 / 系列标记：全站唯一的素材入口。
+/** 卡种 / 系列标记：全站唯一的系列图标入口。
  *  形状与配色对齐游戏里的宝石档位（八边形宝石 + 独立主题标记），
  *  统一 24×24 viewBox、统一描边与高光方向，避免各页各画一套「彩色圆点」。
- *  若后续拿到官方素材包，只需替换本文件内部实现，调用方无需改动。 */
-import { TIER_COLOR } from "@/lib/i18n";
+ *  若后续拿到官方素材包，只需替换本文件内部实现，调用方无需改动。
+ *
+ *  注意：这里是 2K 原版档位的几何示意，不是官方位图素材；
+ *  官方 PNG 到位后请在本文件内切换为 <img src=官方素材>，并保留同样尺寸与留白。
+ */
+import { TIER_CN, TIER_COLOR } from "@/lib/i18n";
 
 function mix(hex: string, to: string, amt: number): string {
   const a = hex.replace("#", "");
@@ -20,21 +24,24 @@ export default function SeriesIcon({
   tier,
   size = 18,
   className = "",
+  title,
 }: {
   tier: number;
   size?: number;
   className?: string;
+  title?: string;
 }) {
-  const color = TIER_COLOR[tier] ?? "#94A3B8";
+  const color = TIER_COLOR[tier] ?? "#A3ADBC";
   const light = mix(color, "#FFFFFF", 0.6);
   const dark = mix(color, "#000000", 0.42);
+  const label = title ?? TIER_CN[tier] ?? `tier ${tier}`;
   const common = {
     width: size,
     height: size,
     viewBox: "0 0 24 24",
     className,
     role: "img" as const,
-    "aria-hidden": true,
+    "aria-label": label,
   };
 
   // 像素
@@ -111,6 +118,33 @@ export default function SeriesIcon({
       <path d="M8.6 6.4h6.8l3.4 3.4v4.4l-3.4 3.4H8.6l-3.4-3.4V9.8z"
         fill="none" stroke={light} strokeWidth="0.9" opacity="0.65" />
     </svg>
+  );
+}
+
+/** 系列图标 + 名称的小标签，卡片、详情页、筛选器共用同一种排版。 */
+export function SeriesTag({
+  tier,
+  label,
+  className = "",
+  size = 14,
+}: {
+  tier?: number | null;
+  label?: string | null;
+  className?: string;
+  size?: number;
+}) {
+  if (tier == null && !label) return null;
+  const color = tier != null ? TIER_COLOR[tier] ?? "#A3ADBC" : "#A3ADBC";
+  const text = label ?? (tier != null ? TIER_CN[tier] ?? `T${tier}` : "");
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold leading-none ${className}`}
+      style={{ color, borderColor: `${color}55`, background: `${color}14` }}
+      title={text}
+    >
+      {tier != null && <SeriesIcon tier={tier} size={size} />}
+      <span className="truncate">{text}</span>
+    </span>
   );
 }
 

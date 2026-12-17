@@ -2,19 +2,276 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ==========================================================================
+   2K Card Lab · Design Tokens (v2)
+   全站唯一的颜色 / 圆角 / 间距 / 阴影来源。改这里 = 改全站。
+   ========================================================================== */
 :root {
   color-scheme: dark;
+
+  /* 背景层级 */
+  --sk-bg-page: #10141d;
+  --sk-bg-sunken: #0c1017;
+  --sk-bg-sub: #151b26;
+  --sk-bg-card: #191f2b;
+  --sk-bg-hover: #202a39;
+
+  /* 线条 */
+  --sk-line: #293343;
+  --sk-line-soft: #212a38;
+
+  /* 文字 */
+  --sk-text-1: #f3f5f8;
+  --sk-text-2: #a3adbc;
+  --sk-text-3: #7e8899;
+
+  /* 语义色 */
+  --sk-brand: #55a7ff;
+  --sk-brand-ink: #08121c;
+  --sk-ok: #36c98f;
+  --sk-warn: #e9b75a;
+  --sk-err: #ef6464;
+
+  /* 圆角 */
+  --sk-r-sm: 6px;
+  --sk-r-md: 10px;
+  --sk-r-lg: 14px;
+  --sk-r-xl: 20px;
+  --sk-r-pill: 999px;
+
+  /* 间距 */
+  --sk-gap-1: 4px;
+  --sk-gap-2: 8px;
+  --sk-gap-3: 12px;
+  --sk-gap-4: 16px;
+  --sk-gap-5: 20px;
+  --sk-gap-6: 24px;
+  --sk-gap-8: 32px;
+  --sk-gap-block: 20px;
+
+  /* 尺寸 */
+  --sk-nav-h: 64px;
+  --sk-page-max: 1440px;
+  --sk-page-pad: 16px;
+
+  /* 阴影 */
+  --sk-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 30px -18px rgba(0, 0, 0, 0.65);
+  --sk-shadow-pop: 0 20px 50px -16px rgba(0, 0, 0, 0.75);
+
+  /* 动效 */
+  --sk-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (min-width: 640px) {
+  :root {
+    --sk-page-pad: 24px;
+    --sk-gap-block: 24px;
+  }
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --sk-page-pad: 32px;
+  }
 }
 
 body {
   @apply bg-court-900 text-ink antialiased;
-  font-family: Inter, "MiSans", "Microsoft YaHei", sans-serif;
+  font-family: Inter, "MiSans", "Microsoft YaHei", system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
+  -webkit-tap-highlight-color: transparent;
 }
 
-::selection { background: #38bdf833; }
+::selection {
+  background: rgba(85, 167, 255, 0.22);
+}
 
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: #29394d; border-radius: 8px; }
-::-webkit-scrollbar-thumb:hover { background: #3a4c63; }
-::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--sk-line);
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3a4a60;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ==========================================================================
+   Components：所有页面共用同一套外观，页面里不再复制粘贴长串 class
+   ========================================================================== */
+@layer components {
+  /* 容器 */
+  .sk-container {
+    width: 100%;
+    max-width: var(--sk-page-max);
+    margin-inline: auto;
+    padding-inline: var(--sk-page-pad);
+  }
+
+  .sk-page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sk-gap-block);
+  }
+
+  /* 面板：页面里的每一块内容 */
+  .sk-panel {
+    @apply rounded-xl border border-court-600 bg-court-800;
+    box-shadow: var(--sk-shadow-card);
+  }
+
+  .sk-panel-flat {
+    @apply rounded-xl border border-court-600 bg-court-800;
+  }
+
+  .sk-panel-pad {
+    padding: 16px;
+  }
+
+  @media (min-width: 640px) {
+    .sk-panel-pad {
+      padding: 20px;
+    }
+  }
+
+  .sk-panel-head {
+    @apply flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-court-600 pb-2.5;
+  }
+
+  .sk-section-title {
+    @apply text-sm font-bold text-ink sm:text-base;
+  }
+
+  .sk-eyebrow {
+    @apply text-[10px] font-bold uppercase tracking-[0.22em] text-muted;
+  }
+
+  /* 按钮 */
+  .sk-btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-court-600 px-3 py-1.5 text-xs font-medium text-muted transition;
+    transition-timing-function: var(--sk-ease);
+  }
+  .sk-btn:hover {
+    @apply border-accent/60 bg-court-650 text-ink;
+  }
+  .sk-btn:disabled {
+    @apply cursor-not-allowed opacity-40;
+  }
+
+  .sk-btn-primary {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent bg-accent px-3 py-1.5 text-xs font-bold transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40;
+    color: var(--sk-brand-ink);
+  }
+
+  .sk-btn-ghost {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-2.5 py-1.5 text-xs text-muted transition hover:bg-court-650 hover:text-ink;
+  }
+
+  .sk-btn-sm {
+    @apply px-2 py-1 text-[11px];
+  }
+
+  /* 分段控件（端 / 时间窗 / 视图切换） */
+  .sk-segment {
+    @apply inline-flex overflow-hidden rounded-md border border-court-600 bg-court-900/60 p-0.5;
+  }
+  .sk-segment > button {
+    @apply inline-flex items-center gap-1 rounded-[7px] px-2.5 py-1 text-[11px] font-medium text-muted transition;
+  }
+  .sk-segment > button:hover {
+    @apply text-ink;
+  }
+  .sk-segment > button[data-on="true"] {
+    @apply bg-accent/15 text-accent;
+  }
+
+  /* 标签 / 筛选 chip */
+  .sk-chip {
+    @apply inline-flex items-center gap-1.5 rounded-md border border-court-600 px-2 py-1 text-xs text-muted transition;
+  }
+  .sk-chip:hover {
+    @apply border-slate-500 text-ink;
+  }
+  .sk-chip[data-on="true"] {
+    @apply border-accent bg-accent/15 text-accent;
+  }
+
+  .sk-tag {
+    @apply inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold leading-none;
+  }
+
+  /* 输入 */
+  .sk-input {
+    @apply w-full rounded-md border border-court-600 bg-court-900 px-3 py-2 text-sm text-ink outline-none transition placeholder:text-slate-500;
+  }
+  .sk-input:focus {
+    @apply border-accent/70;
+    box-shadow: 0 0 0 3px rgba(85, 167, 255, 0.12);
+  }
+
+  .sk-select {
+    @apply rounded-md border border-court-600 bg-court-900 px-2 py-1.5 text-xs text-ink outline-none transition;
+  }
+  .sk-select:focus {
+    @apply border-accent/70;
+  }
+
+  /* 表格 */
+  .sk-table-wrap {
+    @apply overflow-x-auto rounded-xl border border-court-600 bg-court-800;
+  }
+  .sk-th {
+    @apply whitespace-nowrap px-3 py-2.5 text-left text-[10px] font-bold uppercase tracking-wider text-muted;
+  }
+  .sk-td {
+    @apply whitespace-nowrap px-3 py-2 text-[13px] text-ink/90;
+  }
+  .sk-tr {
+    @apply border-t border-court-600/60 transition-colors hover:bg-court-650/70;
+  }
+
+  /* 数据状态 */
+  .sk-state {
+    @apply flex flex-col items-center justify-center gap-2 rounded-xl border border-court-600 bg-court-800/60 px-4 py-10 text-center text-[13px] text-muted;
+  }
+
+  .sk-skeleton {
+    @apply animate-pulse rounded bg-court-700;
+  }
+
+  /* 链接 */
+  .sk-link {
+    @apply text-accent underline-offset-4 hover:underline;
+  }
+
+  /* 小标题旁的数字 */
+  .sk-count {
+    @apply rounded bg-court-700 px-1.5 py-0.5 font-mono text-[10px] font-bold text-muted;
+  }
+}
+
+@keyframes sk-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.sk-fade-in {
+  animation: sk-fade-in 0.18s var(--sk-ease) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}

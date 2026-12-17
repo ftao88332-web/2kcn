@@ -22,7 +22,7 @@ export default function BadgeIcon({
   size?: "sm" | "md" | "lg";
 }) {
   const lv = levelOf(tier ?? undefined);
-  const color = lv?.color ?? "#64748B";
+  const color = lv?.color ?? "#7E8899";
   const src = (lv?.tier === 4 ? HOF_ICONS[badgeId] : undefined) || ICONS[badgeId];
   const px =
     size === "lg"
@@ -32,8 +32,9 @@ export default function BadgeIcon({
         : "h-[52px] w-[52px] max-sm:h-[44px] max-sm:w-[44px]";
   return (
     <span
-      className={`relative grid shrink-0 place-items-center rounded-lg border ${px}`}
-      style={src ? { borderColor: "rgba(51,65,85,1)", background: "rgba(30,41,59,0.55)" } : { borderColor: `${color}88`, background: `${color}14` }}
+      className={`relative grid shrink-0 place-items-center rounded-md border ${px}`}
+      style={src ? { borderColor: "#293343", background: "rgba(21,27,38,0.7)" } : { borderColor: `${color}88`, background: `${color}14` }}
+      title={name}
     >
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
