@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import BadgeIcon from "@/components/player/badge-icon";
+import BadgeIcon from "@/components/badge-icon";
 import { BADGE_BY_ID, CATEGORIES, LEVELS, isHiddenBadge, levelOf } from "@/lib/services/badges";
 
 interface Owned {

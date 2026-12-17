@@ -92,9 +92,14 @@ export type HistoryQuery = {
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 
-async function getJson<T>(path: string, timeout = 15000): Promise<Result<T>> {
+async function getJson<T>(path: string, timeout = 15000, signal?: AbortSignal): Promise<Result<T>> {
   const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
   const timer = ctl ? setTimeout(() => ctl.abort(), timeout) : null;
+  const onOuterAbort = () => ctl?.abort();
+  if (signal) {
+    if (signal.aborted) ctl?.abort();
+    else signal.addEventListener("abort", onOuterAbort, { once: true });
+  }
   try {
     const res = await fetch(HISTORY_API + path, {
       headers: { accept: "application/json" },
@@ -108,6 +113,7 @@ async function getJson<T>(path: string, timeout = 15000): Promise<Result<T>> {
     return { ok: false, error: err instanceof Error ? err.message : "网络错误" };
   } finally {
     if (timer) clearTimeout(timer);
+    if (signal) signal.removeEventListener("abort", onOuterAbort);
   }
 }
 
@@ -139,20 +145,22 @@ export function fetchHistory(q: HistoryQuery): Promise<Result<HistoryPage>> {
 
 export function fetchCardHistory(
   cardId: number | string,
-  q: HistoryQuery = {}
+  q: HistoryQuery = {},
+  signal?: AbortSignal
 ): Promise<Result<HistoryPage>> {
-  return getJson<HistoryPage>(`/api/cards/${cardId}/history?${qs(q)}`);
+  return getJson<HistoryPage>(`/api/cards/${cardId}/history?${qs(q)}`, 15000, signal);
 }
 
 export function fetchCardStats(
   cardId: number | string,
-  q: { platform?: "pc" | "consoles" | ""; date_from?: number | null } = {}
+  q: { platform?: "pc" | "consoles" | ""; date_from?: number | null } = {},
+  signal?: AbortSignal
 ): Promise<Result<CardStats>> {
   const sp = new URLSearchParams();
   if (q.platform) sp.set("platform", q.platform);
   if (q.date_from) sp.set("from", String(q.date_from));
   const tail = sp.toString();
-  return getJson<CardStats>(`/api/cards/${cardId}/stats${tail ? `?${tail}` : ""}`);
+  return getJson<CardStats>(`/api/cards/${cardId}/stats${tail ? `?${tail}` : ""}`, 15000, signal);
 }
 
 export function fetchSummary(platform?: "pc" | "consoles"): Promise<Result<Summary>> {
@@ -168,8 +176,8 @@ export type Health = {
 };
 
 /** 成交库自检：前端用它展示「数据同步到什么时候」，不再借用 prices.json 的时间戳 */
-export function fetchHealth(): Promise<Result<Health>> {
-  return getJson<Health>("/api/health", 8000);
+export function fetchHealth(signal?: AbortSignal): Promise<Result<Health>> {
+  return getJson<Health>("/api/health", 8000, signal);
 }
 
 /** 秒级时间戳 → 本地时间字符串 */

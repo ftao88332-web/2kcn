@@ -1,40 +1,20 @@
 "use client";
 
+/** 球员详情页：Hero → 成交历史 → 属性 → 徽章 → 动作包 → 热区 → 同系列。
+ *  锚点 id 与旧版一一对应（history / attributes / badges / animations / hotzones），
+ *  外链 /player/<id>/#history 继续可用。 */
+
 import { useState } from "react";
 import { IndexCard } from "@/lib/core";
-import PlayerHeader from "@/components/player/player-header";
+import { Section } from "@/components/layout/page-container";
+import PlayerHero from "@/components/player/player-hero";
 import PlayerNav, { type NavItem } from "@/components/player/player-nav";
 import PlayerAttributes from "@/components/player/player-attributes";
 import PlayerBadges from "@/components/player/player-badges";
 import { AnimationsGrid, Hotzones } from "@/components/detail-sections";
 import { AuctionHistoryPanel } from "@/components/auction-history";
+import SameSeriesCards, { sameSeriesOf } from "@/components/player/same-series";
 import { badgeTierSummary } from "@/lib/services/badges";
-
-/** 模块卡片外壳：统一标题、锚点与滚动留白（吸顶导航约 110px） */
-function Block({
-  id, title, en, extra, children,
-}: {
-  id: string;
-  title: string;
-  en?: string;
-  extra?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <section
-      id={id}
-      style={{ scrollMarginTop: 118 }}
-      className="rounded-xl border border-court-600 bg-court-800 p-4 shadow-lg shadow-black/10 sm:p-5"
-    >
-      <div className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b border-court-600 pb-2">
-        <h2 className="text-sm font-bold text-ink sm:text-base">{title}</h2>
-        {en && <span className="text-[10px] uppercase tracking-widest text-slate-500">{en}</span>}
-        {extra && <span className="ml-auto text-[11px] text-muted">{extra}</span>}
-      </div>
-      {children}
-    </section>
-  );
-}
 
 export default function PlayerDetail({ card }: { card: IndexCard }) {
   const [openAnim, setOpenAnim] = useState(false);
@@ -42,32 +22,43 @@ export default function PlayerDetail({ card }: { card: IndexCard }) {
   const hz = (card.hotzones ?? {}) as Record<string, unknown>;
   const hasHz = Object.keys(hz).length > 0;
   const hasAnim = Boolean(card.animations && Object.keys(card.animations).length);
+  const hasSeries = sameSeriesOf(card).length > 0;
   const badgeCount = badgeTierSummary(badges).total;
 
+  // 顺序与页面一致：成交历史在最前，外部 #history 链接直接落到第二块
   const items: NavItem[] = [
+    { id: "history", label: "成交历史", en: "History" },
     { id: "attributes", label: "属性", en: "Attributes" },
     { id: "badges", label: "徽章", en: "Badges" },
     { id: "animations", label: "动作包", en: "Animations", disabled: !hasAnim },
     { id: "hotzones", label: "热区", en: "Hot Zones", disabled: !hasHz },
-    { id: "history", label: "成交历史", en: "History" },
+    { id: "series", label: "同系列", en: "Series", disabled: !hasSeries },
   ];
 
   return (
     <div className="space-y-4">
-      <PlayerHeader card={card} />
+      <PlayerHero card={card} />
       <PlayerNav items={items} />
 
-      <Block id="attributes" title="属性" en="Attributes">
-        <PlayerAttributes attrs={(card.attrs ?? {}) as Record<string, unknown>} />
-      </Block>
+      <Section id="history" title="成交历史" en="Auction History" extra="逐笔成交，只追加不删除">
+        <AuctionHistoryPanel cardId={card.id} />
+      </Section>
 
-      <Block id="badges" title="徽章" en="Badges" extra={`${badgeCount} 枚`}>
+      <Section id="attributes" title="属性" en="Attributes">
+        <PlayerAttributes attrs={(card.attrs ?? {}) as Record<string, unknown>} />
+      </Section>
+
+      <Section id="badges" title="徽章" en="Badges" extra={`${badgeCount} 枚`}>
         <PlayerBadges badges={badges} />
-      </Block>
+      </Section>
 
       {hasAnim && (
-        <Block id="animations" title="动作包" en="Animations"
-          extra={`${Object.keys(card.animations as object).length} 项`}>
+        <Section
+          id="animations"
+          title="动作包"
+          en="Animations"
+          extra={`${Object.keys(card.animations as object).length} 项`}
+        >
           <div className={openAnim ? "" : "relative max-h-[460px] overflow-hidden"}>
             <AnimationsGrid animations={card.animations as Record<string, unknown>} />
             {!openAnim && (
@@ -75,24 +66,27 @@ export default function PlayerDetail({ card }: { card: IndexCard }) {
             )}
           </div>
           <button
+            type="button"
             onClick={() => setOpenAnim((v) => !v)}
-            className="mt-2 w-full rounded-lg border border-court-600 py-1.5 text-[11px] text-slate-400 transition hover:border-accent/50 hover:text-accent">
+            className="sk-btn sk-btn-sm mt-2 w-full"
+          >
             {openAnim ? "收起动作包" : `展开全部 ${Object.keys(card.animations as object).length} 项动作`}
           </button>
-        </Block>
+        </Section>
       )}
 
       {hasHz && (
-        <Block id="hotzones" title="投篮热区" en="Hot Zones"
-          extra="2K27 原始热区，不代表命中率">
+        <Section
+          id="hotzones"
+          title="投篮热区"
+          en="Hot Zones"
+          extra="2K27 原始热区，不代表命中率"
+        >
           <Hotzones hz={hz} />
-        </Block>
+        </Section>
       )}
 
-      <Block id="history" title="成交历史" en="Auction History" extra="逐笔成交，只追加不删除">
-        <AuctionHistoryPanel cardId={card.id} />
-      </Block>
-
+      <SameSeriesCards card={card} />
     </div>
   );
 }
