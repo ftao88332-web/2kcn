@@ -14,8 +14,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
-  fetchCardHistory, fetchCardStats, fetchHealth,
-  type CardStats, type Health, type HistoryPage, type SaleRow,
+  fetchCardHistory, fetchCardStats, fetchCardStatsBoth, fetchHealth,
+  type CardStatsBlock, type Health, type HistoryPage, type SaleRow,
 } from "@/lib/history-api";
 import { EmptyState, ErrorState, LoadingState, PartialDataState } from "@/components/states";
 import HistoryToolbar, {
@@ -32,8 +32,8 @@ export function AuctionHistoryPanel({ cardId }: { cardId: number | string }) {
   const [win, setWin] = useState<Win>("24h");
   const [rows, setRows] = useState<SaleRow[]>([]);
   const [page, setPage] = useState<HistoryPage | null>(null);
-  const [stats, setStats] = useState<CardStats | null>(null);
-  const [otherStats, setOtherStats] = useState<CardStats | null>(null);
+  const [stats, setStats] = useState<CardStatsBlock | null>(null);
+  const [otherStats, setOtherStats] = useState<CardStatsBlock | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
   const [loading, setLoading] = useState(true);
   const [more, setMore] = useState(false);
@@ -45,24 +45,37 @@ export function AuctionHistoryPanel({ cardId }: { cardId: number | string }) {
 
   useEffect(() => {
     const ctl = new AbortController();
-    const from = Math.floor(Date.now() / 1000) - winHours * 3600;
     setLoading(true);
     setError(null);
     setMoreError(null);
     setRows([]);
     setPage(null);
 
+    /** 两端的统计一次取回；老 Worker 不认 platform=both 时退回两次单端请求 */
+    const loadStats = async (): Promise<[CardStatsBlock | null, CardStatsBlock | null]> => {
+      const both = await fetchCardStatsBoth(cardId, { window: win }, ctl.signal);
+      if (both.ok && both.data.both) {
+        return [both.data.both[plat], both.data.both[otherOf(plat)]];
+      }
+      const from = Math.floor(Date.now() / 1000) - winHours * 3600;
+      const [mine, other] = await Promise.all([
+        fetchCardStats(cardId, { platform: plat, date_from: from }, ctl.signal),
+        // 旧的 stats 会按 platform 过滤，另一端必须单独取，否则会被误读成"另一端 0 笔"
+        fetchCardStats(cardId, { platform: otherOf(plat), date_from: from }, ctl.signal),
+      ]);
+      return [mine.ok ? mine.data : null, other.ok ? other.data : null];
+    };
+
     Promise.all([
-      fetchCardHistory(cardId, { platform: plat, date_from: from, page_size: 20, sort: "time_desc" }, ctl.signal),
-      fetchCardStats(cardId, { platform: plat, date_from: from }, ctl.signal),
-      // stats 会按 platform 过滤，另一端必须单独取，否则会被误读成"另一端 0 笔"
-      fetchCardStats(cardId, { platform: otherOf(plat), date_from: from }, ctl.signal),
+      // window 而不是 date_from：URL 稳定，边缘缓存才命中得了
+      fetchCardHistory(cardId, { platform: plat, window: win, page_size: 20, sort: "time_desc" }, ctl.signal),
+      loadStats(),
       fetchHealth(ctl.signal),
-    ]).then(([h, s, so, hl]) => {
+    ]).then(([h, [s, so], hl]) => {
       if (ctl.signal.aborted) return;
       if (hl.ok) setHealth(hl.data);
-      setStats(s.ok ? s.data : null);
-      setOtherStats(so.ok ? so.data : null);
+      setStats(s);
+      setOtherStats(so);
       if (h.ok) {
         setRows(h.data.items);
         setPage(h.data);
@@ -84,9 +97,8 @@ export function AuctionHistoryPanel({ cardId }: { cardId: number | string }) {
     if (!page?.has_more || more || loading) return;
     setMore(true);
     setMoreError(null);
-    const from = Math.floor(Date.now() / 1000) - winHours * 3600;
     const r = await fetchCardHistory(cardId, {
-      platform: plat, date_from: from, page_size: 20, cursor: page.next_cursor, sort: "time_desc",
+      platform: plat, window: win, page_size: 20, cursor: page.next_cursor, sort: "time_desc",
     });
     if (r.ok) {
       setRows((p) => [...p, ...r.data.items]);
@@ -95,7 +107,7 @@ export function AuctionHistoryPanel({ cardId }: { cardId: number | string }) {
       setMoreError(r.error);
     }
     setMore(false);
-  }, [cardId, page, plat, winHours, more, loading]);
+  }, [cardId, page, plat, win, more, loading]);
 
   const winLabel = WINDOWS.find((w) => w.key === win)!.label;
   const syncStale = Boolean(health?.last_sync) && Date.now() - (health!.last_sync as number) * 1000 > SYNC_STALE_MS;

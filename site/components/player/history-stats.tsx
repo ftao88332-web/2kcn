@@ -4,7 +4,7 @@
  *  指标按「当前平台 + 当前时间窗」取数，不跨端混算。 */
 
 import { fmtMt, fmtNum } from "@/lib/core";
-import { type CardStats } from "@/lib/history-api";
+import { type CardStatsBlock } from "@/lib/history-api";
 import SoldTimeLabel from "@/components/player/sold-time-label";
 
 const platName = (p: string) => (p === "pc" ? "PC 端" : "主机端");
@@ -12,9 +12,10 @@ const platName = (p: string) => (p === "pc" ? "PC 端" : "主机端");
 export default function HistoryStats({
   stats, otherStats, winLabel, plat,
 }: {
-  stats: CardStats | null;
-  /** 另一端的 stats：接口会按 platform 过滤 by_platform，所以另一端要单独请求 */
-  otherStats: CardStats | null;
+  /** 当前端的统计（新接口 platform=both 里的一支，或老接口整体返回的那份） */
+  stats: CardStatsBlock | null;
+  /** 另一端的统计：接口按 platform 过滤 by_platform，所以另一端要单独取一份 */
+  otherStats: CardStatsBlock | null;
   winLabel: string;
   plat: "consoles" | "pc";
 }) {

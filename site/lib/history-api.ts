@@ -54,8 +54,8 @@ export type Summary = {
   last_24h: { sales: number; avg_price: number | null };
 };
 
-export type CardStats = {
-  card_id: number;
+/** 单卡统计的一份「端内」数据：旧接口整体返回它，新接口 platform=both 时每端各一份 */
+export type CardStatsBlock = {
   total: { sales: number; last_sold_at: number | null };
   by_platform: {
     platform: string;
@@ -74,6 +74,17 @@ export type CardStats = {
   };
 };
 
+export type CardStats = CardStatsBlock & { card_id: number };
+
+/** platform=both：一次请求拿到两端的完整统计（Worker 单次扫描产出） */
+export type CardStatsBoth = {
+  card_id: number;
+  platform: "both";
+  window: "24h" | "7d" | null;
+  from: number | null;
+  both: { consoles: CardStatsBlock; pc: CardStatsBlock };
+};
+
 export type HistoryQuery = {
   card_id?: number | string;
   platform?: "pc" | "consoles" | "";
@@ -81,6 +92,8 @@ export type HistoryQuery = {
   has_badges?: "0" | "1" | "";
   min_price?: number | null;
   max_price?: number | null;
+  /** 相对时间窗：优先于 date_from 使用，URL 稳定才能吃到边缘缓存 */
+  window?: "24h" | "7d";
   date_from?: number | null;
   date_to?: number | null;
   overall_min?: number | null;
@@ -129,8 +142,12 @@ function qs(q: HistoryQuery): string {
   set("has_badges", q.has_badges);
   set("min_price", q.min_price);
   set("max_price", q.max_price);
-  set("date_from", q.date_from);
-  set("date_to", q.date_to);
+  if (q.window) set("window", q.window);
+  // window 与 date_from 是同一件事的两种写法，同时带上会让缓存键白碎
+  if (!q.window) {
+    set("date_from", q.date_from);
+    set("date_to", q.date_to);
+  }
   set("overall_min", q.overall_min);
   set("sort", q.sort);
   set("cursor", q.cursor);
@@ -153,14 +170,30 @@ export function fetchCardHistory(
 
 export function fetchCardStats(
   cardId: number | string,
-  q: { platform?: "pc" | "consoles" | ""; date_from?: number | null } = {},
+  q: { platform?: "pc" | "consoles" | ""; window?: "24h" | "7d"; date_from?: number | null } = {},
   signal?: AbortSignal
 ): Promise<Result<CardStats>> {
   const sp = new URLSearchParams();
   if (q.platform) sp.set("platform", q.platform);
-  if (q.date_from) sp.set("from", String(q.date_from));
+  if (q.window) sp.set("window", q.window);
+  else if (q.date_from) sp.set("from", String(q.date_from));
   const tail = sp.toString();
   return getJson<CardStats>(`/api/cards/${cardId}/stats${tail ? `?${tail}` : ""}`, 15000, signal);
+}
+
+/**
+ * 一次取两端的统计。
+ * 老 Worker 不认识 platform=both（会把它当成「不分端」返回合并值），
+ * 所以调用方必须检查 `both` 是否存在，不存在就退回两次 fetchCardStats。
+ */
+export function fetchCardStatsBoth(
+  cardId: number | string,
+  q: { window?: "24h" | "7d" } = {},
+  signal?: AbortSignal
+): Promise<Result<CardStatsBoth>> {
+  const sp = new URLSearchParams({ platform: "both" });
+  if (q.window) sp.set("window", q.window);
+  return getJson<CardStatsBoth>(`/api/cards/${cardId}/stats?${sp.toString()}`, 15000, signal);
 }
 
 export function fetchSummary(platform?: "pc" | "consoles"): Promise<Result<Summary>> {
@@ -168,11 +201,21 @@ export function fetchSummary(platform?: "pc" | "consoles"): Promise<Result<Summa
 }
 
 export type Health = {
-  sales: number;
-  /** 最后一次成功写库时间（D1 里 MAX(created_at)），秒 */
+  /** 全库成交条数：默认不在轻量 health 里算（要扫全表），需要时加 ?full=1 */
+  sales: number | null;
+  /** 最近一次成功增量同步时间（collector_state.last_success_at 的跨平台最大值），秒 */
   last_sync: number | null;
-  /** 库里最新一笔成交时间（MAX(sold_at)），秒 */
+  /** 成交库最新一笔成交时间（MAX(sold_at)）；同样只在 ?full=1 时返回 */
   last_sale: number | null;
+  /** 两端各自最近一次成功同步时间，用于区分「单端停摆」 */
+  last_sync_by_platform?: { pc: number | null; consoles: number | null };
+  sync_sources?: {
+    pool: string;
+    platform: "pc" | "consoles" | null;
+    last_success_at: number | null;
+    last_status: string | null;
+    updated_at: number | null;
+  }[];
 };
 
 /** 成交库自检：前端用它展示「数据同步到什么时候」，不再借用 prices.json 的时间戳 */
