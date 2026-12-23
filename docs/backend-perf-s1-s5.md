@@ -287,7 +287,33 @@ GET /api/health
 
 ---
 
-## 十、未完成事项与遗留
+## 十、站点发布链路（本轮核对结论，重要）
+
+`git push` 到 2kcn **不会**直接发布 `https://2kcardlab.top`。实际拓扑（用 GitHub API 核对过）：
+
+| 站点 | 构建方 | 触发方式 |
+| --- | --- | --- |
+| `https://2kcardlab.top/`（根站） | 仓库 `ftao88332-web/ftao88332-web.github.io` 的 `deploy root site`（`.github/workflows/deploy-root.yml`）：checkout `ftao88332-web/2kcn` → `NEXT_PUBLIC_BASE_PATH=""` → `npm run build` → force push 到自己的 `gh-pages` → Pages + CNAME `2kcardlab.top` | `workflow_dispatch`、该仓库 main 上改这个 workflow 文件的 push、`cron 15 */3 * * *`（**UTC**，即北京 07:15 / 10:15 / 13:15 / 16:15 / 19:15 / 22:15 / 01:15 / 04:15） |
+| `https://2kcardlab.top/2kcn/` | 2kcn 仓库 `scrape.yml` 的 `deploy` job（`NEXT_PUBLIC_BASE_PATH=/2kcn`） | `scrape` 的 schedule（北京 10:20 / 22:20）或手动 dispatch |
+
+2kcn 仓库自身**没有** Pages 站点（`GET /repos/ftao88332-web/2kcn/pages` 返回 404），`gh-pages` 分支只是产物。
+
+所以「push 完就上线」不成立：根站要等下一次 3 小时 cron，或在那边的仓库手动 `Run workflow`。本轮 push 完成时（北京 15:05，UTC 07:05）上一次根站构建是 UTC 05:55（北京 13:55，构建的是第二轮 `c8ac91b5`），下一次 cron 是 UTC 09:15（北京 17:15）。
+
+### 当前线上状态（北京 15:20 核对）
+
+| 检查 | 结果 |
+| --- | --- |
+| Worker | 已是新版（`6bd01f16`） |
+| 根站前端 | **仍是第二轮 `c8ac91b5`**：详情页请求是 `history?date_from=` + `stats?platform=consoles` + `stats?platform=pc` + `health`（4 条，走老兜底路径） |
+| 老前端 × 新 API | 正常：成交历史 24h 主机端 70 笔 / 均价 293,042 MT，PC 端 11 笔 / 均价 267,326 MT，与接口一致 |
+| Hero「当前行情」 | 显示「无数据」——当前 `prices.json` 快照里这张卡两个池都没有价格；按设计不拿成交价顶替（本地用旧快照时显示的是「陈旧 + 455,296 / 381,153」，说明的是数据快照不同，不是渲染问题） |
+| 控制台 | 有 React `#425 / #418 / #423` hydration 报错（文本内容与 SSR 不一致），属既有问题，与本轮改动无关，建议单独排查（多半是「6 小时前」这类相对时间在 SSR/CSR 不一致） |
+
+---
+
+## 十一、未完成事项与遗留
+
 
 1. 站点改动**待 push**（Worker 已先上线，顺序符合约定）；push 后由 `deploy-root.yml` 重建静态站。
 2. 生产页面最终回归（详情页/筛选/切端/空态/锚点）在 push 与 Actions 完成后进行。
