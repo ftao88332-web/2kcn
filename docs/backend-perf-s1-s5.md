@@ -158,6 +158,22 @@ SELECT COUNT(*) AS sales, MAX(created_at) AS last_sync, MAX(sold_at) AS last_sal
 | `health?full=1` | `X-Cache: BYPASS`（不进缓存，避免被轻量副本顶掉） |
 | 4xx/5xx | 不写缓存 |
 
+### 5.4 真实页面验证（生产构建 + 浏览器，打的是**尚未升级**的线上 Worker）
+
+站点生产构建产物（2948 页，`next build` 通过）用 `python -m http.server 3000` 托管，内置浏览器打开 `http://localhost:3000/player/2757210/`：
+
+| 观察项 | 结果 |
+| --- | --- |
+| 首屏请求序列 | `history?window=24h&date_from=…` → `stats?platform=both&window=24h&from=…` → `health`，三发并发，全部 200 |
+| 老 Worker 回退 | 响应里没有 `both` 字段 → 自动补两次 `stats?platform=consoles&from=…` / `platform=pc&from=…`，共 5 个请求；数据正确（主机端 73 笔 / PC 端 13 笔） |
+| 切到「PC 端」 | 重新发出 3+2 个请求，面板变为 PC 端 13 笔、均价 266,376 MT，无报错 |
+| 切到「近 7 天」 | 88 笔 / 均价 335,034 MT / 带徽章 74 笔 |
+| 卡 2710662 近 24h | 两端都是 0 笔，面板如实显示「PC 端 0 笔 · 主机端 0 笔」+「近 24 小时暂无成交」，没有伪造 Partial 提示（已用线上接口核对：该卡 24h 确实两端 0 笔，7d 两端各 1 笔） |
+| `#history` 锚点 | `document.querySelector('#history')` 存在，带 hash 打开后已滚动到该区块（`scrollY≈1099`，区块距离视口顶部 118px） |
+| 控制台 | 无 error / warn |
+
+> 也就是说：站点这一版即使先上线，也只会多两次兜底请求，不会显示错的时间范围、不会把合并值当成单端。Worker 部署后自动降为 3 个请求。
+
 ---
 
 ## 六、性能对比（本地 D1，105,000 行，最终代码实测）
