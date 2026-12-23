@@ -93,7 +93,10 @@ export default {
     }
 
     for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
-    if (path.startsWith("/internal/")) res.headers.set("Cache-Control", "no-store");
+    // 对外一律不进浏览器缓存：缓存只存在于边缘（见 cache.ts）。
+    // 走缓存的分支已在 clientResponse 里设过 no-store，这里兜住直连分支
+    // （/api/history、/api/summary、/api/badges/*、health?full=1 以及 4xx/5xx）。
+    if (!res.headers.has("cache-control")) res.headers.set("Cache-Control", "no-store");
 
     const dur = performance.now() - started;
     res.headers.set("X-Cache", state);
