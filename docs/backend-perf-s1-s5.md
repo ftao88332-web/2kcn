@@ -293,33 +293,59 @@ GET /api/health
 
 | 站点 | 构建方 | 触发方式 |
 | --- | --- | --- |
-| `https://2kcardlab.top/`（根站） | 仓库 `ftao88332-web/ftao88332-web.github.io` 的 `deploy root site`（`.github/workflows/deploy-root.yml`）：checkout `ftao88332-web/2kcn` → `NEXT_PUBLIC_BASE_PATH=""` → `npm run build` → force push 到自己的 `gh-pages` → Pages + CNAME `2kcardlab.top` | `workflow_dispatch`、该仓库 main 上改这个 workflow 文件的 push、`cron 15 */3 * * *`（**UTC**，即北京 07:15 / 10:15 / 13:15 / 16:15 / 19:15 / 22:15 / 01:15 / 04:15） |
+| `https://2kcardlab.top/`（根站） | 仓库 `ftao88332-web/ftao88332-web.github.io` 的 `deploy root site`（`.github/workflows/deploy-root.yml`）：checkout `ftao88332-web/2kcn` → `NEXT_PUBLIC_BASE_PATH=""` → `npm run build` → force push 到自己的 `gh-pages` → Pages + CNAME `2kcardlab.top` | `workflow_dispatch`、该仓库 main 上改 workflow 文件的 push、`cron 5 * * * *`（**UTC** :05，即北京时间每小时 :05；**本轮已由 3 小时改为 1 小时**）、`repository_dispatch: types: [build]`（预留入口） |
 | `https://2kcardlab.top/2kcn/` | 2kcn 仓库 `scrape.yml` 的 `deploy` job（`NEXT_PUBLIC_BASE_PATH=/2kcn`） | `scrape` 的 schedule（北京 10:20 / 22:20）或手动 dispatch |
 
 2kcn 仓库自身**没有** Pages 站点（`GET /repos/ftao88332-web/2kcn/pages` 返回 404），`gh-pages` 分支只是产物。
 
-所以「push 完就上线」不成立：根站要等下一次 3 小时 cron，或在那边的仓库手动 `Run workflow`。本轮 push 完成时（北京 15:05，UTC 07:05）上一次根站构建是 UTC 05:55（北京 13:55，构建的是第二轮 `c8ac91b5`），下一次 cron 是 UTC 09:15（北京 17:15）。
+所以「push 完就上线」不成立：根站要等下一次 cron，或在那边的仓库手动 `Run workflow`。
+
+**本轮已经把这个坑堵上**：重写 `deploy-root.yml`，cron 从 3 小时改成每小时（UTC `5 * * * *`），保留 `workflow_dispatch`，新增 `repository_dispatch(build)` 入口，并在构建里加两步硬校验——记录本次构建的 2kcn 源码 SHA（写进 `$GITHUB_STEP_SUMMARY` 与发布提交信息 `src=<sha>`）、校验 `out/index.html` 与 `out/player` 存在且 HTML 数 >1000、且 `out/index.html` 不得出现 `/2kcn/` 前缀，否则直接 `::error::` 失败。改完 push 该文件即触发一次构建（run `51285561504`，约 1 分 53 秒 success），发布提交 `3fe11c2a … src=9432c68c…`，与 2kcn `main` HEAD 一致。
 
 ### 当前线上状态（北京 15:20 核对）
 
 | 检查 | 结果 |
 | --- | --- |
 | Worker | 已是新版（`6bd01f16`） |
-| 根站前端 | **仍是第二轮 `c8ac91b5`**：详情页请求是 `history?date_from=` + `stats?platform=consoles` + `stats?platform=pc` + `health`（4 条，走老兜底路径） |
+| 根站前端 | 当时**仍是第二轮 `c8ac91b5`**：详情页请求是 `history?date_from=` + `stats?platform=consoles` + `stats?platform=pc` + `health`（4 条，走老兜底路径）；后续已发布，见 9.6 |
 | 老前端 × 新 API | 正常：成交历史 24h 主机端 70 笔 / 均价 293,042 MT，PC 端 11 笔 / 均价 267,326 MT，与接口一致 |
 | Hero「当前行情」 | 显示「无数据」——当前 `prices.json` 快照里这张卡两个池都没有价格；按设计不拿成交价顶替（本地用旧快照时显示的是「陈旧 + 455,296 / 381,153」，说明的是数据快照不同，不是渲染问题） |
 | 控制台 | 有 React `#425 / #418 / #423` hydration 报错（文本内容与 SSR 不一致），属既有问题，与本轮改动无关，建议单独排查（多半是「6 小时前」这类相对时间在 SSR/CSR 不一致） |
+
+### 9.6 根站发布后线上回归（北京 16:30，生产页面实测）
+
+发布产物：`gh-pages` 提交 `3fe11c2a`（`src=9432c68c…`，= 2kcn `main` HEAD），线上 `last-modified: Wed, 23 Dec 2026 08:24:39 GMT`，加载的 chunk `webpack-03f7c6bc932ce1e3.js` 与本地 `out/` 同名一致，页面无 `/2kcn/` 前缀——**发布版本 = 本轮代码**。
+
+用真实浏览器打开 `https://2kcardlab.top/player/2757210/`，按网络请求逐条核对：
+
+| 检查项 | 预期 | 实测 |
+| --- | --- | --- |
+| 详情页请求数 | 3 个业务请求 | ✅ 正好 3：`history?platform=consoles&window=24h&…` + `stats?platform=both&window=24h&…` + `health`（预检 OPTIONS 未计入） |
+| 旧接口兜底 | 不触发 | ✅ 无 `platform=pc` / `platform=consoles` 的单端 stats 兜底请求 |
+| 双平台 stats | 一次 `platform=both` | ✅ 单次返回两端 |
+| 时间筛选 | `window=24h / 7d` | ✅ 切「近 7 天」后请求变为 `window=7d`，页面 91 笔 / 均价 333,349 MT |
+| 平台切换 | 只换 history 的 platform | ✅ 切「PC 端」后仅 `history?platform=pc` 重发，stats 仍复用 both（24h PC 14 笔 / 均价 270,884 MT） |
+| 数据一致性 | 页面 = 接口 | ✅ 接口 both：consoles 136 笔 / 286,526 MT / HOF 87 vs 49（+10%），与页面逐项一致 |
+| 空数据卡 2710662 | 0 笔如实显示、不伪造 | ✅ 24h「主机端 0 笔 · PC 端 0 笔」，均价「—」 |
+| `#history` 锚点 | 跳转到底部区块 | ✅ `/player/2710662/#history` 打开后 scrollY=1083、锚点区块 top≈118px |
+| 旧路由 `/card/2757210/` | 仍可访问 | ✅ HTTP 200 |
+| 缓存命中 | `X-Cache: HIT`、`X-D1-Rows: 0` | ✅ 同 URL 连续 5 次全部 HIT，`rows=0`，`Server-Timing: total;dur=5–18 ms`（改造前线上单端 stats 22.75 s） |
+| 控制台 | hydration 报错 | ❌ 仍有 React `#425`（既有问题，排在下一项修复） |
+
+注：偶发「同 URL 两次都 MISS」不是缓存失效，而是 anycast 把两次请求分到了不同边缘节点（`cf-ray` 后缀 SEA / SJC 轮换），按节点分组后每个节点都是 MISS → HIT(rows=0)。
 
 ---
 
 ## 十一、未完成事项与遗留
 
 
-1. 站点改动**待 push**（Worker 已先上线，顺序符合约定）；push 后由 `deploy-root.yml` 重建静态站。
-2. 生产页面最终回归（详情页/筛选/切端/空态/锚点）在 push 与 Actions 完成后进行。
-3. `internal/ingest` 的「极端 5 徽章场景 ≈85 条查询 > Workers Free 每次 50 条」本轮未动。
-4. `wrangler` 仍是 3.114.17（本地 `compatibility_date` 回落告警只影响本地 dev）；升级到 `wrangler@4` 留作独立小任务。
-5. 510 MB 静态产物与双路由、剩余三页 UI 统一：按约定独立处理，未并入本轮。
+1. ~~站点改动待 push~~ → 已 push 并**已发布**（根站 `src=9432c68c…`，线上回归见 9.6）。
+2. ~~生产页面最终回归~~ → 已完成，除 hydration 报错外全部通过（9.6）。
+3. React `#425 / #418 / #423` hydration 报错仍存在，需单独一轮修（优先怀疑相对时间文案在 SSR/CSR 取值不同）。
+4. `internal/ingest` 的「极端 5 徽章场景 ≈85 条查询 > Workers Free 每次 50 条」本轮未动。
+5. `wrangler` 仍是 3.114.17（本地 `compatibility_date` 回落告警只影响本地 dev）；升级到 `wrangler@4` 留作独立小任务。
+6. 510 MB 静态产物与双路由、剩余三页 UI 统一：按约定独立处理，未并入本轮。
+7. 「2kcn push 即自动触发根站构建」在无 PAT 前提下无法实现，现由每小时 cron + `repository_dispatch(build)` 预留入口替代；若要真正 push 即触发，需在 2kcn 侧配置 secret（待定）。
 
 ### 线上验收用的命令（保留备查）
 
