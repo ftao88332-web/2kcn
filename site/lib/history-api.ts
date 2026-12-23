@@ -130,6 +130,11 @@ async function getJson<T>(path: string, timeout = 15000, signal?: AbortSignal): 
   }
 }
 
+/** window → 秒级 date_from（仅用于兼容还没升级的 Worker） */
+export function windowFrom(window: "24h" | "7d"): number {
+  return Math.floor(Date.now() / 1000) - (window === "7d" ? 168 : 24) * 3600;
+}
+
 function qs(q: HistoryQuery): string {
   const sp = new URLSearchParams();
   const set = (k: string, v: unknown) => {
@@ -142,9 +147,13 @@ function qs(q: HistoryQuery): string {
   set("has_badges", q.has_badges);
   set("min_price", q.min_price);
   set("max_price", q.max_price);
-  if (q.window) set("window", q.window);
-  // window 与 date_from 是同一件事的两种写法，同时带上会让缓存键白碎
-  if (!q.window) {
+  if (q.window) {
+    // window 是新写法；同时补一个 date_from，是为了「站点已更新、Worker 还没部署」的窗口期
+    // 老 Worker 也仍按正确时间范围过滤。Worker 侧带 window 时不会再读 date_from，
+    // 缓存键也只认 window，所以不会把缓存打碎。
+    set("window", q.window);
+    set("date_from", q.date_from ?? windowFrom(q.window));
+  } else {
     set("date_from", q.date_from);
     set("date_to", q.date_to);
   }
@@ -192,7 +201,11 @@ export function fetchCardStatsBoth(
   signal?: AbortSignal
 ): Promise<Result<CardStatsBoth>> {
   const sp = new URLSearchParams({ platform: "both" });
-  if (q.window) sp.set("window", q.window);
+  if (q.window) {
+    sp.set("window", q.window);
+    // 同 qs()：补 from 让还没升级的 Worker 也能按同一时间范围过滤
+    sp.set("from", String(windowFrom(q.window)));
+  }
   return getJson<CardStatsBoth>(`/api/cards/${cardId}/stats?${sp.toString()}`, 15000, signal);
 }
 
