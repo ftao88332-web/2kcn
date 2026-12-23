@@ -2,7 +2,7 @@
 
 > 范围：Cloudflare Worker（`cloudflare/worker`）只读查询链路 + 详情页前端请求编排。
 > 明确不动：`internal/ingest` 写入语义、Python 采集器、D1 结构与迁移、`prices.json` 生成、成交历史数据。
-> 本轮**未部署**（本机没有 Cloudflare 凭据，见文末「未完成事项」），所有数字来自本地 `wrangler dev --local` + 本地 D1（105,000 行合成数据）+ 线上改造前实测基线。
+> 状态：**Worker 已部署线上并通过验收**（v1 `9a2500c8` → 补丁 v2 `6bd01f16`），站点改动待 push。线上实测见第九节。
 
 ---
 
@@ -224,27 +224,89 @@ SELECT COUNT(*) AS sales, MAX(created_at) AS last_sync, MAX(sold_at) AS last_sal
 
 ---
 
-## 九、未完成事项
+## 九、线上部署与验收（2026-12-23）
 
-1. **未部署、未做线上验收**：本机没有 Cloudflare 凭据（无 `CLOUDFLARE_API_TOKEN`、无 `~/.wrangler` 登录态），`wrangler deploy` 与 `d1 execute --remote` 都执行不了。凭据请自己在本机注入，不要贴到聊天里。
-2. 站点已构建通过，但**尚未 push**（等 Worker 先部署）。
-3. 线上验收清单（部署后照这个打）：
+### 9.1 部署
+
+| 项 | 值 |
+| --- | --- |
+| 账号 | `ftao88332@gmail.com`（已有 OAuth 登录，权限含 `workers:write` / `d1:write`；未使用任何 API Token） |
+| D1 | `2kcardlab-history` / `8578fc05-…045e`（`wrangler.toml` 绑定一致，`wrangler d1 list` 已核对） |
+| v1 版本 | `9a2500c8-1c4b-494e-b110-cd38628792dc` |
+| v2 版本 | `6bd01f16-8e34-4984-9a50-9dc4333544e2`（补 `Cache-Control: no-store` 兜底，见 9.4） |
+| 上传体积 | 39.84 KiB / gzip 10.69 KiB，启动 1 ms |
+
+### 9.2 改造前后（线上同机实测）
+
+| 接口 | 改造前（旧 Worker） | 改造后（未命中） | 改造后（命中） |
+| --- | --- | --- | --- |
+| `/api/health` | 1.52 s，全表 `COUNT(*)` | 1.33–1.76 s，1 条 SQL，`rows=3` | `rows=0` |
+| 单卡 stats（单端） | **22.75 s** | 1.19–2.58 s，1 条 SQL，`rows=93/152` | `rows=0` |
+| 单卡 stats（both） | 不支持（要打两次） | 1.41 s，`rows=165`（一次扫描出两端） | `rows=0` |
+| 单卡 history 24h | **22.27 s** | 1.34–1.96 s，`rows=43` | `rows=0` |
+
+Worker 内部 `Server-Timing` 的 `db;dur` 稳定在 **145–190 ms**（单条 SQL），与上面 20 秒级的旧表现形成对照——旧版那 22 秒来自 5 条同 WHERE 的 SQL 叠加错索引扫描。
+
+### 9.3 缓存隔离矩阵（逐项实测，均带 `Origin`）
+
+| 测试 | 请求 | 结果 |
+| --- | --- | --- |
+| 同卡连续请求 | `stats?platform=both&window=24h` ×3 | MISS(`rows=165`) → HIT(`rows=0`) → HIT(`rows=0`) ✅ |
+| 同接口 health ×3 | `/api/health` | MISS(`rows=3`) → HIT → HIT ✅ |
+| 平台隔离 | `pc` / `consoles` / `both` | 三个键各自 MISS，行读 93 / 152 / 165，互不串 ✅ |
+| 时间窗隔离 | `window=24h` vs `window=7d` | 7d 独立 MISS，`rows=1287` ✅ |
+| 卡片隔离 | 2757210 vs 2710662 | 2710662 独立 MISS，`rows=2` ✅ |
+| 缓存过期 | 命中后等 66 s | HIT → **MISS(`rows=163`)** → 再 HIT ✅ |
+| 4xx 不入缓存 | `/api/nope` | `404` + `X-Cache: BYPASS` + `no-store`，`rows=0` ✅ |
+| 5xx 不入缓存 | 无法在生产安全触发 | 由代码保证（`fresh.status !== 200` 不写缓存）+ 本地注入错误路径已验证 |
+| `health?full=1` | 排障用全表 | `X-Cache: BYPASS`，`sales=105167` 正常，不会污染轻量副本 ✅ |
+| `internal/*` | 无 token POST | `401` + `no-store` + `rows=0` ✅ |
+| CORS 预检 | `OPTIONS` | `204`，`ACAO=https://2kcardlab.top`，允许 `GET,POST,OPTIONS` ✅ |
+| CORS 命中 | 带 `Origin` 的 HIT | 仍返回正确 `ACAO` + `Vary: Origin`（缓存内层响应再补头，未被 Origin 打碎）✅ |
+| 浏览器缓存头 | 全部接口 | 一律 `Cache-Control: no-store` ✅ |
+
+**关于「同一张卡连续两次却是 MISS」**：Cloudflare 缓存是**按数据中心独立**的，而本机出口的 anycast 会在 `SJC / SEA / LAX` 之间切换。按 `cf-ray` 后缀分组后，每个节点上都是 `MISS → HIT(rows=0)`。这不是缓存键串味，也不是逻辑错误；真实用户在同一地区访问会稳定命中。
+
+**另一个与本轮无关的现象**：期间偶发 curl 单请求 22 s / 42 s 甚至无响应，但同一请求的 `Server-Timing` 显示 Worker 内部 `total;dur≈200 ms`。属于本机到边缘的链路抖动（同一批请求里 1 s 与 22 s 交替出现），与 Worker 代码无关，记录下来避免以后误判。
+
+### 9.4 部署后修掉的一个问题
+
+线上核对发现：走直连（不走缓存）的响应里只有 `/internal/*` 带 `no-store`，`/api/history`、`/api/summary`、`health?full=1`、404 都没有 `Cache-Control`。与「对外一律不进浏览器缓存」的设计不一致，已在 `index.ts` 统一兜底（已设置过的不覆盖），并重新部署为 v2。
+
+### 9.5 前端 3 请求验证
+
+站点生产构建产物（`out/`，2948 页）用 `python -m http.server 3000` 托管，打开 `/player/2757210/`，**打的是已升级的生产 API**：
+
+```
+GET /api/cards/2757210/history?platform=consoles&window=24h&date_from=…&sort=time_desc&page_size=20
+GET /api/cards/2757210/stats?platform=both&window=24h&from=…
+GET /api/health
+```
+
+正好 **3 个请求**，**没有**再触发 `platform=consoles` / `platform=pc` 的兜底；页面数据正常（24h 主机端 70 笔 / 均价 293,042 MT / PC 端 11 笔 / 均价 267,326 MT，HOF 对照 +9%）。
+
+---
+
+## 十、未完成事项与遗留
+
+1. 站点改动**待 push**（Worker 已先上线，顺序符合约定）；push 后由 `deploy-root.yml` 重建静态站。
+2. 生产页面最终回归（详情页/筛选/切端/空态/锚点）在 push 与 Actions 完成后进行。
+3. `internal/ingest` 的「极端 5 徽章场景 ≈85 条查询 > Workers Free 每次 50 条」本轮未动。
+4. `wrangler` 仍是 3.114.17（本地 `compatibility_date` 回落告警只影响本地 dev）；升级到 `wrangler@4` 留作独立小任务。
+5. 510 MB 静态产物与双路由、剩余三页 UI 统一：按约定独立处理，未并入本轮。
+
+### 线上验收用的命令（保留备查）
 
 ```powershell
 $api = "https://api.2kcardlab.top"
-# 1) health：应为 q=1，rows 个位数，且 last_sync_by_platform 两端都有
 curl.exe -s -D - -o NUL "$api/api/health"
-# 2) 两端 stats 合并：第二次应 X-Cache: HIT
 curl.exe -s -D - -o NUL "$api/api/cards/2757210/stats?platform=both&window=24h"
 curl.exe -s -D - -o NUL "$api/api/cards/2757210/stats?platform=both&window=24h"
-# 3) 旧参数仍逐字段兼容
-curl.exe -s "$api/api/cards/2757210/stats?platform=pc&window=24h"
-# 4) 单端空态（2710662 的 PC 端）
-curl.exe -s "$api/api/cards/2710662/stats?platform=pc&window=24h"
-# 5) 单卡 history 行读应远小于改造前
-curl.exe -s -D - -o NUL "$api/api/cards/2710662/history?platform=consoles&window=24h&page_size=20"
-# 6) internal 仍是 no-store
-curl.exe -s -D - -o NUL "$api/internal/state"
+curl.exe -s -D - -o NUL "$api/api/cards/2757210/stats?platform=pc&window=24h"
+curl.exe -s -D - -o NUL "$api/api/cards/2710662/stats?platform=both&window=24h"
+curl.exe -s -D - -o NUL "$api/api/cards/2757210/history?platform=consoles&window=24h&page_size=20"
+curl.exe -s -D - -o NUL -X OPTIONS -H "Origin: https://2kcardlab.top" "$api/api/cards/2757210/stats?platform=both"
 ```
+
 
 4. 观察 24 小时后的 D1 行读曲线（Cloudflare 面板 D1 → Metrics），确认「单次日志页访问 ≈ 228 行、命中 ≈ 0 行」，再进入第三轮市场页重构。
