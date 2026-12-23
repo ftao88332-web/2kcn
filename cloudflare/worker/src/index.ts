@@ -19,6 +19,7 @@ import { handleIngest, handleRunPut, handleStateGet, handleStatePut } from "./in
 import { handleBadgeHistory, handleCardHistory, handleHistory } from "./history";
 import { handleCardStats, handleSummary } from "./stats";
 import { handleExport } from "./export";
+import { handleHealth } from "./health";
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -30,18 +31,8 @@ export default {
     const respond = async (): Promise<Response> => {
       const path = url.pathname.replace(/\/$/, "") || "/";
 
-      if (path === "/api/health") {
-        const row = await env.DB.prepare(
-          "SELECT COUNT(*) AS sales, MAX(created_at) AS last_sync, MAX(sold_at) AS last_sale FROM auction_sales"
-        ).first();
-        const r = row as { sales?: number; last_sync?: number; last_sale?: number } | null;
-        return json({
-          ok: true,
-          sales: r?.sales ?? 0,
-          last_sync: r?.last_sync ?? null,
-          last_sale: r?.last_sale ?? null,
-        });
-      }
+      // health 只读 collector_state（原来是全表 COUNT(*)，见 health.ts）
+      if (path === "/api/health") return handleHealth(url, env);
 
       // ---- 写入侧 ----
       if (path.startsWith("/internal/")) {
