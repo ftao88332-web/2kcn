@@ -17,6 +17,13 @@ function num(v: string | null): number | null {
   return Number.isFinite(n) ? Math.trunc(n) : null;
 }
 
+/** window=24h|7d → 小时数。前端改用 window 后，同一 URL 才能在缓存里命中（date_from 精确到秒，永远不重复） */
+function windowHours(v: string | null): number | null {
+  if (v === "24h") return 24;
+  if (v === "7d") return 168;
+  return null;
+}
+
 function encodeCursor(soldAt: number, saleId: string): string {
   return `t${soldAt}_${saleId}`;
 }
@@ -67,7 +74,8 @@ function buildFilters(sp: URLSearchParams, opts: { allowCard?: boolean } = {}): 
   const maxPrice = num(sp.get("max_price"));
   if (maxPrice != null) { where.push("sold_price <= ?"); args.push(maxPrice); }
 
-  const from = num(sp.get("date_from"));
+  const win = windowHours(sp.get("window"));
+  const from = win != null ? Math.floor(Date.now() / 1000) - win * 3600 : num(sp.get("date_from"));
   if (from != null) { where.push("sold_at >= ?"); args.push(from); }
   const to = num(sp.get("date_to"));
   if (to != null) { where.push("sold_at <= ?"); args.push(to); }
@@ -142,8 +150,11 @@ export async function handleCardHistory(cardId: number, url: URL, env: Env): Pro
     args.push(cursor.soldAt, cursor.soldAt, cursor.saleId);
   }
 
+  // INDEXED BY idx_sales_card_time：强制走 (card_id, sold_at)。
+  // 不写 hint 时 SQLite 会选 (platform, sold_at)，在「该卡只有主机端」的场景下要沿全站主机成交
+  // 往前扫几千行才凑够一页（实测 3077 行 vs 88 行）；语义完全不变，只是去掉这段白扫。
   const rows = await env.DB.prepare(
-    `SELECT ${SELECT_COLS} FROM auction_sales WHERE ${where.join(" AND ")}
+    `SELECT ${SELECT_COLS} FROM auction_sales INDEXED BY idx_sales_card_time WHERE ${where.join(" AND ")}
      ORDER BY sold_at DESC, sale_id DESC LIMIT ?`
   ).bind(...args, pageSize + 1).all();
 
