@@ -8,6 +8,8 @@ export interface Env {
   INGEST_TOKEN: string;
   /** 允许的前端来源，逗号分隔；留空则不写 CORS 头（同域部署时不需要） */
   ALLOWED_ORIGIN?: string;
+  /** 边缘缓存总开关："false"/"0"/"off" 关闭，缺省开启。线上出问题时可临时关掉只读缓存排查 */
+  CACHE_ENABLED?: string;
 }
 
 export const BADGE_MAPPING_VERSION = "2k27-v1";

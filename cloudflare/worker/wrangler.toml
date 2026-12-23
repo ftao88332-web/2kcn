@@ -16,5 +16,8 @@ migrations_dir = "../migrations"
 
 [vars]
 ALLOWED_ORIGIN = "https://2kcardlab.top,https://www.2kcardlab.top,http://localhost:3000,http://127.0.0.1:3000"
+# 边缘缓存总开关（health / 单卡 stats / 单卡 history 各 60 秒）。
+# 需要临时关掉排查时改成 "false" 再 wrangler deploy，不需要改代码。
+CACHE_ENABLED = "true"
 
 # INGEST_TOKEN 不放明文：用 npx wrangler secret put INGEST_TOKEN
