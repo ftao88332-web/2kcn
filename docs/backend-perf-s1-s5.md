@@ -97,9 +97,11 @@ SELECT COUNT(*) AS sales, MAX(created_at) AS last_sync, MAX(sold_at) AS last_sal
 | `cloudflare/worker/wrangler.toml` | `[vars] CACHE_ENABLED = "true"` | `d90bc318` S3 |
 | `cloudflare/worker/src/metrics.ts` | 新增：D1 计量与 `Server-Timing` | `e2f08e52` S5 |
 | `site/lib/history-api.ts` | `window`/`CardStatsBlock`/`fetchCardStatsBoth`/`Health` 类型 | `fa72527e` S4 |
+| `site/lib/history-api.ts` | `window` 与 `date_from` 双写（老 Worker 兼容） | `da91370e` |
 | `site/components/auction-history.tsx` | 4 请求 → 3 请求 + 回退 | `fa72527e` S4 |
 | `site/components/player/history-stats.tsx` | props 改 `CardStatsBlock` | `fa72527e` S4 |
 | `docs/backend-perf-audit.md` | 只读审计报告 | `bac6eb9b` |
+| `docs/backend-perf-s1-s5.md` | 本报告 | `128313bc`、`f68e8b5a` |
 
 未新增/修改任何数据库结构、迁移、Python 采集器、GitHub Actions。
 
