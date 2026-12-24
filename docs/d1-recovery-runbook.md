@@ -4,6 +4,23 @@
 
 **核心纪律：额度未恢复前不要尝试建索引。** 建索引本身要读一遍 `auction_badges`（约 28.5 万行 ≈ 当日额度 6%），额度耗尽时执行必然失败，还可能把迁移标记搞脏。
 
+## 本地恢复脚本
+
+仓库提供 `scripts/d1-recovery.mjs`，把「确认额度 → 应用迁移 → 校验索引 → 校验查询计划」串成带停止条件的步骤。它只处理索引，不会部署 Worker，也不会启用/暂停工作流。
+
+```bash
+# 默认只预览，不连接 Cloudflare
+node scripts/d1-recovery.mjs
+
+# 不连远端，使用本地 D1 验证整条流程
+node scripts/d1-recovery.mjs --local
+
+# 重置后、人工暂停 history-incremental 并确认额度已恢复后执行
+node scripts/d1-recovery.mjs --apply --confirm-reset
+```
+
+`SELECT 1`、迁移或查询计划任一步失败，脚本都会立即停止。远端模式只执行索引迁移和查询计划校验；后续恢复采集、核对行读、部署 Worker 仍按下面手册人工确认。
+
 ## 时间点
 
 - D1 免费额度按 **UTC 日**重置：`00:00 UTC` = **北京时间 08:00**。
