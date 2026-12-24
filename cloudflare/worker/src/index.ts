@@ -24,9 +24,10 @@ import { handleIngest, handleRunPut, handleStateGet, handleStatePut } from "./in
 import { handleBadgeHistory, handleCardHistory, handleHistory } from "./history";
 import { handleCardStats, handleSummary } from "./stats";
 import { handleExport } from "./export";
-import { handleHealth } from "./health";
+import { handleHealth, markHealthFromCache } from "./health";
 import { meterDb, serverTiming } from "./metrics";
 import { cacheEnabled, planFor, serveCached, type CacheState } from "./cache";
+import { isQuotaError, quotaResponse } from "./db-errors";
 
 export default {
   async fetch(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
@@ -87,10 +88,19 @@ export default {
         res = await respond();
       }
     } catch (err) {
+      if (isQuotaError(err)) {
+        // 额度耗尽：可等待恢复，给 503 + Retry-After，而不是笼统 5xx
+        res = quotaResponse();
+      } else {
+        const message = err instanceof Error ? err.message : String(err);
+        res = json({ ok: false, error: message }, 500);
+      }
       const message = err instanceof Error ? err.message : String(err);
-      res = json({ ok: false, error: message }, 500);
       console.error(JSON.stringify({ event: "request_failed", path, error: message.slice(0, 300) }));
     }
+
+    // 缓存命中的 health 只是「60 秒内的读数」，降级成 db: unknown，不冒充实时健康
+    if (path === "/api/health" && state === "HIT") res = await markHealthFromCache(res);
 
     for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
     // 对外一律不进浏览器缓存：缓存只存在于边缘（见 cache.ts）。

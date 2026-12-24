@@ -12,6 +12,7 @@
  *   命中后 clone 再交给 index.ts 统一补 CORS 头。
  */
 import type { Env } from "./auth";
+import { isQuotaError, quotaResponse, upstreamErrorResponse } from "./db-errors";
 
 export type CacheState = "HIT" | "MISS" | "STALE" | "BYPASS" | "OFF" | "UNAVAILABLE";
 
@@ -46,6 +47,9 @@ export function cacheEnabled(env: Env): boolean {
 export interface CachePlan {
   key: Request;
   ttl: number;
+  /** 上游失败时是否允许用旧副本兜底（默认允许）。
+   *  health 必须为 false：用 1 小时前的「健康」冒充现在健康，比报错更有害。 */
+  staleFallback?: boolean;
 }
 
 function normalizeTime(raw: string): string {
@@ -82,7 +86,8 @@ export function planFor(path: string, url: URL): CachePlan | null {
   // health?full=1 会真的去扫全表（运维/排障用），必须绕开缓存，否则会被 60 秒的轻量副本顶掉
   if (path === "/api/health") {
     if (url.searchParams.get("full") === "1") return null;
-    return { key: buildKey(path, url, []), ttl: TTL.health };
+    // 命中时只代表「60 秒内的读数」，index.ts 会把 db 标成 unknown，不冒充实时健康
+    return { key: buildKey(path, url, []), ttl: TTL.health, staleFallback: false };
   }
   if (/^\/api\/cards\/\d+\/stats$/.test(path)) {
     return { key: buildKey(path, url, STATS_PARAMS), ttl: TTL.stats };
@@ -149,20 +154,20 @@ export async function serveCached(
   let fresh: Response;
   try {
     fresh = await load();
-  } catch {
-    fresh = new Response(JSON.stringify({ ok: false, error: "upstream error" }), {
-      status: 502,
-      headers: { "content-type": "application/json; charset=utf-8" },
-    });
+  } catch (err) {
+    // 额度耗尽与未知故障分开：前者 503 + Retry-After（等 UTC 00:00 恢复），后者保持 502
+    fresh = isQuotaError(err) ? quotaResponse() : upstreamErrorResponse();
   }
 
   if (fresh.status !== 200) {
-    // 失败：尝试降级到旧副本
+    // 失败：尝试降级到旧副本（health 例外，不让旧读数冒充现在的健康状态）
     let stale: Response | undefined;
-    try {
-      stale = await store.match(staleKey);
-    } catch {
-      stale = undefined;
+    if (plan.staleFallback !== false) {
+      try {
+        stale = await store.match(staleKey);
+      } catch {
+        stale = undefined;
+      }
     }
     if (stale) return { res: clientResponse(stale.body, stale, "STALE"), state: "STALE" };
     const direct = clientResponse(fresh.body, fresh, "MISS");
