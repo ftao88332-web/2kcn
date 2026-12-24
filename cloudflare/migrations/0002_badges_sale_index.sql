@@ -1,0 +1,14 @@
+-- 徽章表补 sale_id 单列索引。
+--
+-- 背景：auction_badges 现有两条索引的前导列都不是 sale_id
+--   PRIMARY KEY (source_pool, sale_id, badge_id)
+--   idx_badges_level(badge_id, badge_level, sale_id)
+-- 而 ingest 的徽章幂等预检是「SELECT sale_id, COUNT(*) ... WHERE sale_id IN (…) GROUP BY sale_id」，
+-- 只按 sale_id 过滤 → 前两条索引都无法定位，只能整表（整索引）扫一遍。
+--
+-- 实测（2026-12-24）：单次预检平均读 285,713 行，24 小时 66 次执行共 18.86M 行，
+-- 占该库全部行读的 99.90%，直接打爆 D1 免费额度（5M/日），单卡接口全线 502。
+-- 加本索引后同一查询的计划变为 SEARCH ... (sale_id=?)，单次行读降到约 1,920 行。
+--
+-- 只加索引，不改任何表结构、不改写入链路、不改 SQL 语义。
+CREATE INDEX IF NOT EXISTS idx_badges_sale ON auction_badges(sale_id);
