@@ -36,6 +36,11 @@ export const LEVELS: BadgeLevel[] = lexicon.levels as BadgeLevel[];
 export const LEXICON_META = lexicon.meta;
 
 export const BADGE_BY_ID = new Map<string, BadgeDef>(BADGES.map((b) => [b.badge_id, b]));
+
+/** 词库内的固定展示序号：徽章墙等列表用它做同级排序键。
+ *  与 locale / ICU 无关，构建机与浏览器得到完全相同的顺序（避免 hydration 文本不匹配）。 */
+export const BADGE_ORDER = new Map<string, number>(BADGES.map((b, i) => [b.badge_id, i]));
+
 const LEVEL_BY_TIER = new Map<number, BadgeLevel>(LEVELS.map((l) => [l.tier, l]));
 
 export function badgeOf(id: string): BadgeDef | undefined {

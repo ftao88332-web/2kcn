@@ -2,16 +2,30 @@
 
 import { useMemo, useState } from "react";
 import BadgeIcon from "@/components/badge-icon";
-import { BADGE_BY_ID, CATEGORIES, LEVELS, isHiddenBadge, levelOf } from "@/lib/services/badges";
+import { BADGE_BY_ID, BADGE_ORDER, CATEGORIES, LEVELS, isHiddenBadge, levelOf } from "@/lib/services/badges";
 
 interface Owned {
   slug: string;
   tier: number;
   zh: string;
   en: string;
+  /** 词库固定序号；词库外为 null，排序时按 en 兜底 */
+  order: number | null;
   category?: string;
   categoryZh?: string;
   desc?: string;
+}
+
+/** 同级徽章的兜底比较：按 (order, en) 升序。
+ *  刻意不用 localeCompare —— 它依赖运行环境默认 locale，
+ *  构建机（Linux/en-US）与浏览器（zh-CN）会排出不同顺序，导致 React #425。 */
+function byFixedOrder(a: Owned, b: Owned): number {
+  const ao = a.order ?? Number.MAX_SAFE_INTEGER;
+  const bo = b.order ?? Number.MAX_SAFE_INTEGER;
+  if (ao !== bo) return ao - bo;
+  // 纯码位比较，不经过 ICU：任何环境结果一致
+  if (a.en !== b.en) return a.en < b.en ? -1 : 1;
+  return a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0;
 }
 
 /** 徽章收藏墙：统计 → 等级/分类筛选 → 图标网格 → 详情弹窗。 */
@@ -31,12 +45,13 @@ export default function PlayerBadges({ badges }: { badges: Record<string, number
           tier: Number(tier),
           zh: def?.name_zh_cn ?? slug.replace(/_/g, " "),
           en: def?.name_en ?? slug.replace(/_/g, " "),
+          order: BADGE_ORDER.get(slug) ?? null,
           category,
           categoryZh: category ? CATEGORIES.find((c) => c.id === category)?.name_zh : undefined,
           desc: def?.description_zh_cn,
         };
       })
-      .sort((a, b) => b.tier - a.tier || a.zh.localeCompare(b.zh));
+      .sort((a, b) => b.tier - a.tier || byFixedOrder(a, b));
   }, [badges]);
 
   const counts = useMemo(() => {
