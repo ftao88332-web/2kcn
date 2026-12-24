@@ -121,8 +121,9 @@ export default function PlayerHeader({ card }: { card: IndexCard }) {
               加入比较
             </Link>
             <Link href="/lineup/"
+              title="打开阵容构建页，可在其中挑卡"
               className="rounded-lg border border-court-600 px-3 py-1.5 text-xs text-slate-400 transition hover:border-accent/60 hover:text-accent">
-              放进阵容
+              打开阵容构建
             </Link>
           </div>
 

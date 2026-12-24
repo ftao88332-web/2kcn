@@ -112,7 +112,7 @@ export default function PlayerHero({ card }: { card: IndexCard }) {
               {fav ? "★ 已收藏" : "☆ 收藏"}
             </button>
             <Link href={`/compare/?ids=${card.id}`} className="sk-btn sk-btn-sm">加入比较</Link>
-            <Link href="/lineup/" className="sk-btn sk-btn-sm">放进阵容</Link>
+            <Link href="/lineup/" className="sk-btn sk-btn-sm" title="打开阵容构建页，可在其中挑卡">打开阵容构建</Link>
             <Link href="/players/" className="sk-btn sk-btn-ghost sk-btn-sm">回卡库</Link>
           </div>
 
