@@ -46,8 +46,10 @@ jobs:
 
       # 本任务由外部每 15 分钟 dispatch 一次，是当前最准时的触发器。
       # 借它给成交历史转发一次 dispatch：cron 不可靠，这条路才稳定在 15 分钟级别。
+      # 【2026-12-25 临时停发】history-incremental 已停跑（D1 额度耗尽），
+      # 这里同时停发 dispatch，避免制造空转运行；恢复时两处一起还原。
       - name: 触发成交历史增量（每 15 分钟一次）
-        if: always()
+        if: ${{ false }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}

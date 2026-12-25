@@ -32,6 +32,8 @@ jobs:
         run: pip install -r scraper/requirements.txt
 
       - name: 补齐 2K27 全量卡（列表接口枚举，断点续跑）
+        id: full27
+        continue-on-error: true
         run: python -m scraper.main full27 --limit 300 --delay 0.5
 
       - name: 实时行情（tRPC 活跃卡 + 高总评 → prices.json）
@@ -48,6 +50,14 @@ jobs:
         with:
           commit_message: "data(t): daily sync ${{ github.run_id }}"
           file_pattern: "scraper/out/cards_full.json scraper/out/release_dates.json site/public/data/prices.json site/public/img"
+
+      # 已成功写入的卡照常提交，但只要有解析/图片失败就让本轮报红：
+      # 2kdb 改版时不能再出现「静默停更 + 工作流绿灯」。
+      - name: 抓取结果校验
+        if: steps.full27.outcome == 'failure'
+        run: |
+          echo "::error::full27 本轮存在抓取失败（卡片数据或卡面图），数据已部分提交，请检查 2kdb 接口是否再次改版"
+          exit 1
 
   # GITHUB_TOKEN 的 push 不触发其他 workflow，所以部署作为同一 run 的下游 job
   deploy:

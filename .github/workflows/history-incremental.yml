@@ -27,6 +27,10 @@ permissions:
 
 jobs:
   incremental:
+    # 【2026-12-25 临时停跑】D1 行读额度耗尽，等 idx_badges_sale 索引迁移。
+    # 索引落地并观察过一轮行读后再删掉下面这行；job 级 if 会一并挡住
+    # workflow_dispatch 转发（prices.yml）与兜底 cron 两条入口。
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:

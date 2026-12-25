@@ -16,10 +16,10 @@ import sys
 import time
 import urllib.parse
 
-from .common import Client, S, out_dir, save_image
-from .parse import best_image, card_row, parse_card
+from .common import BrowserClient, Client, S, out_dir, save_image
+from .parse import best_image, card_row, parse_card, parse_images
 
-FULL_PATH = os.path.join(out_dir(), "cards_full.json")
+FULL_PATH = os.environ.get("SCRAPER_POOL_FILE") or os.path.join(out_dir(), "cards_full.json")
 INDEX_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                           "site", "data", "cards_index.json")
 TRPC = f"{S.base}/api/trpc"
@@ -39,23 +39,56 @@ def save_full(pool: dict[str, dict]) -> None:
         json.dump(pool, fh, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
 
 
-def fetch_and_parse(client: Client, card_id: str) -> dict | None:
-    """详情页 → 结构化行 + 下载卡面图。失败返回 None。"""
+def fetch_player_json(client: Client, card_id: str) -> dict:
+    """正式数据源：tRPC players.page（返回完整 player 对象，键名与 card_row 一致）。
+
+    2kdb 详情页改成 SPA 后，页面 HTML 里已经没有卡片数据，只有卡面图链接。
+    """
+    body = {"0": {"json": int(card_id)}}
+    url = (f"{TRPC}/players.page?batch=1&input="
+           + urllib.parse.quote(json.dumps(body, separators=(",", ":")), safe=""))
+    data = client.get(url).json()
+    payload = (data[0].get("result") or {}).get("data", {}).get("json") or {}
+    player = payload.get("player")
+    if not isinstance(player, dict) or not player.get("relationId"):
+        raise ValueError("players.page 没有返回卡片数据")
+    return player
+
+
+def _looks_like_image(data: bytes) -> bool:
+    return (
+        (data[:4] == b"RIFF" and data[8:12] == b"WEBP")
+        or data[:8] == b"\x89PNG\r\n\x1a\n"
+        or data[:3] == b"\xff\xd8\xff"
+    )
+
+
+def fetch_and_parse(client: Client, card_id: str, browser=None) -> dict | None:
+    """卡片 JSON + 卡面图 → 结构化行。任何一步失败返回 None（计入失败数）。"""
     url = f"{S.base}/player/{card_id}"
     try:
-        parsed = parse_card(client.get(url).text)
+        raw = fetch_player_json(client, card_id)
+        row = card_row(raw, source_url=url, image_url=None)
     except Exception as exc:
-        print(f"[fail] {card_id}: {exc}")
+        print(f"[fail] {card_id}: 卡片数据 {exc}")
         return None
-    row = card_row(parsed["card"], source_url=url, image_url=None)
-    img = best_image(parsed["images"])
-    if img:
-        try:
-            row["image_url"] = save_image(
-                client.get_binary(img), f"players/{row['version']}/{card_id}.webp"
-            )
-        except Exception as exc:
-            print(f"[warn] 图片失败 {card_id}: {exc}")
+
+    try:
+        # 页面与图片同源（2kdb 边缘），用浏览器指纹客户端既绕 403，也比 httpx 快数倍。
+        fetcher = browser or BrowserClient()
+        html = fetcher.get_text(url)
+        img = best_image(parse_images(html))
+        if not img:
+            raise ValueError("页面里没有卡面图链接")
+        data = fetcher.get_binary(img)
+        if len(data) < 4096 or not _looks_like_image(data):
+            raise ValueError(f"卡面图异常（{len(data)}B，非有效图片）")
+        row["image_url"] = save_image(
+            data, f"players/{row['version']}/{card_id}.webp"
+        )
+    except Exception as exc:
+        print(f"[fail] {card_id}: 卡面图 {exc}")
+        return None
     return row
 
 
@@ -101,27 +134,43 @@ def cmd_full27(args: argparse.Namespace) -> int:
     rows = fetch_all_players()
     pool = load_full()
     missing = [r for r in rows if str(r["relationId"]) not in pool]
-    print(f"列表 {len(rows)} 张；库内 {len(pool)} 张；待补抓 {len(missing)} 张")
-    done = 0
+    target = min(args.limit, len(missing))
+    print(f"列表 {len(rows)} 张；库内 {len(pool)} 张；待补抓 {len(missing)} 张；本轮目标 {target} 张")
+
+    client = Client()
+    browser = None
+    if target:
+        browser = BrowserClient()
+
+    done = fails = 0
     for r in missing[: args.limit]:
         cid = str(r["relationId"])
-        row = fetch_and_parse(Client(), cid)
+        row = fetch_and_parse(client, cid, browser)
         if row:
             pool[cid] = row
             done += 1
             if done % 20 == 0:
                 save_full(pool)
-                print(f"  … {done}/{len(missing)}")
+                print(f"  … {done}/{target}")
         else:
-            print(f"[fail] {cid}")
+            fails += 1
         time.sleep(max(0.0, args.delay))
     save_full(pool)
-    print(f"full27 完成：本轮新增 {done} 张，库内共 {len(pool)} 张")
+    print(f"full27 完成：本轮新增 {done} 张 / 失败 {fails} 张 / 库内共 {len(pool)} 张")
+
+    # 失败必须让定时任务报红：否则 2kdb 再改一次接口，站点会继续静默停更。
+    if fails:
+        print(f"::error::full27 有 {fails} 张抓取失败（卡片数据或卡面图），请检查 2kdb 接口是否再次改版")
+        return 1
+    if done < target:
+        print(f"::error::full27 未达成本轮目标（{done}/{target}）")
+        return 1
     return 0
 
 
 def cmd_rescrape(args: argparse.Namespace) -> int:
     client = Client()
+    browser = BrowserClient()
     pool = load_full()
     ids = sorted(pool, key=int, reverse=True)
     print(f"重抓 {len(ids)} 张（间隔 {args.delay}s）…")
@@ -130,7 +179,7 @@ def cmd_rescrape(args: argparse.Namespace) -> int:
         old = pool[cid]
         url = old.get("source_url") or f"{S.base}/player/{cid}"
         try:
-            row = card_row(parse_card(client.get(url).text)["card"], url, old.get("image_url"))
+            row = card_row(fetch_player_json(client, cid), url, old.get("image_url"))
             pool[str(row["id"])] = row
             ok += 1
         except Exception as exc:
@@ -141,7 +190,7 @@ def cmd_rescrape(args: argparse.Namespace) -> int:
         time.sleep(args.delay)
     save_full(pool)
     print(f"rescrape 完成：ok {ok} fail {fail}")
-    return 0
+    return 1 if fail else 0
 
 
 def _active_rows(overview: dict) -> tuple[list[dict], list[int]]:

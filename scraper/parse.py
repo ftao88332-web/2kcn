@@ -104,21 +104,29 @@ def match_object(text: str, start: int) -> str:
     raise ValueError("未闭合的对象（页面结构可能变化）")
 
 
-def parse_card(html: str) -> dict[str, Any]:
-    """返回 {"card": 原始字段, "images": [(宽度, url, 版本+id)]}。"""
-    flight = extract_flight(html)
-    i = flight.find(CARD_ANCHOR)
-    if i < 0:
-        raise ValueError("未找到卡片数据（页面可能已改版）")
-    data = json.loads(match_object(flight, i))
-
+def parse_images(html: str) -> list[tuple[int, str, str]]:
+    """页面 HTML 里的卡面图候选（宽度, url, 版本+id），按首次出现去重。"""
     images, seen = [], set()
     for m in IMG_RE.finditer(html):
         width, ver, cid = m.group(1), m.group(2), m.group(3)
         if m.group(0) not in seen:
             seen.add(m.group(0))
             images.append((int(width), m.group(0), f"{ver}{cid}"))
-    return {"card": data["player"], "images": images}
+    return images
+
+
+def parse_card(html: str) -> dict[str, Any]:
+    """返回 {"card": 原始字段, "images": [(宽度, url, 版本+id)]}。
+
+    注意：2kdb 已把详情页改成 SPA（不再内嵌 self.__next_f.push 的 RSC 载荷），
+    这里只保留给本地 HTML 调试用；线上抓取改走 players.page JSON 接口。
+    """
+    flight = extract_flight(html)
+    i = flight.find(CARD_ANCHOR)
+    if i < 0:
+        raise ValueError("未找到卡片数据（页面可能已改版）")
+    data = json.loads(match_object(flight, i))
+    return {"card": data["player"], "images": parse_images(html)}
 
 
 def best_image(images: list[tuple[int, str, str]]) -> str | None:
