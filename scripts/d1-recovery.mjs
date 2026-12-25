@@ -30,7 +30,6 @@ const MIGRATION = path.join(
 );
 const DATABASE = "2kcardlab-history";
 const INDEX = "idx_badges_sale";
-const RESET_TARGET = "2026-12-25T00:00:00Z";
 const KNOWN_FLAGS = new Set(["--apply", "--confirm-reset", "--local", "--help", "-h"]);
 
 function usage() {
@@ -58,6 +57,19 @@ class RecoveryError extends Error {}
 
 function utcNow() {
   return new Date().toISOString().replace("T", " ").replace(/\.\d{3}Z$/, " UTC");
+}
+
+function formatUtc(date) {
+  return date.toISOString().replace("T", " ").replace(/:\d{2}\.\d{3}Z$/, " UTC");
+}
+
+function nextResetUtc(now = new Date()) {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+}
+
+function formatBeijing(date) {
+  const shifted = new Date(date.getTime() + 8 * 60 * 60 * 1000);
+  return shifted.toISOString().replace("T", " ").replace(/:\d{2}\.\d{3}Z$/, "");
 }
 
 function tail(text, limit = 1200) {
@@ -141,9 +153,11 @@ function assertLocalPrerequisites() {
 }
 
 function preview() {
+  const now = new Date();
+  const reset = nextResetUtc(now);
   console.log("模式：预览（不会连接 Cloudflare）");
-  console.log(`当前时间：${utcNow()}`);
-  console.log(`目标重置点：${RESET_TARGET}（北京时间 2026-12-25 08:00）`);
+  console.log(`当前时间：${formatUtc(now)}`);
+  console.log(`下一次重置点：${formatUtc(reset)}（北京时间 ${formatBeijing(reset)}）`);
   console.log(`数据库：${DATABASE}`);
   console.log(`迁移：${path.relative(ROOT, MIGRATION)}`);
   console.log("\n远端执行顺序（需人工暂停 history-incremental）：");
