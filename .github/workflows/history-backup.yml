@@ -9,6 +9,9 @@ on:
 
 jobs:
   export:
+    # 临时停跑：D1 行读额度事故（idx_badges_sale 未建）期间禁止任何全量读取。
+    # 恢复到 if: true 需在索引落地且查询计划命中 SEARCH ... idx_badges_sale 之后。
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
